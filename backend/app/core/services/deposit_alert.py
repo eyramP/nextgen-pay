@@ -28,7 +28,7 @@ async def send_deposit_alert(
         "account_name": account_name,
         "account_number": account_number,
         "currency": currency,
-        "descriptipn": description,
+        "description": description,
         "transaction_date": transaction_date,
         "reference": reference,
         "balance": balance,

@@ -84,7 +84,7 @@ async def process_deposit(
             transaction.transaction_metadata["teller_name"] = teller.full_name
             transaction.transaction_metadata["teller_email"] = teller.email
 
-        account.balance = float(balance_after)
+        account.balance = balance_after
 
         transaction.status = TransactionStatusEnum.Completed
         transaction.completed_at = datetime.now(timezone.utc)

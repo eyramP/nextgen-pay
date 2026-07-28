@@ -55,7 +55,10 @@ class Transaction(TransactionBaseSchema, table=True):
         ),
     )
 
-    transaction_metadata: dict | None = Field(default=None, sa_column=Column(JSONB))
+    transaction_metadata: dict | None = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=True)
+    )
 
     sender_account: "BankAccount" = Relationship(
         back_populates="sent_transactions",

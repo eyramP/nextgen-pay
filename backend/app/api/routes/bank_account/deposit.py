@@ -19,7 +19,7 @@ async def create_deposit(
     deposit_data: DepositRequestSchema,
     current_user: CurrentUser,
     session: AsyncSession = Depends(get_session)
-) -> None:
+) -> dict:
     if not current_user.role == RoleChoicesSchema.TELLER:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -48,22 +48,24 @@ async def create_deposit(
             )
 
         try:
-            currency_value = account.currency.value
+            currency_value = account.currency.value if hasattr(account.currency, 'value') else account.currency
+            formatted_amount = f"{transaction.amount:,.2f}"
+            formated_balance = f"{transaction.balance_after:,.2f}"
             await send_deposit_alert(
                 email=account_owner.email,
                 full_name=account_owner.full_name,
                 action=TransactionTypeEnum.Deposit.value,
-                amount=transaction.amount,
+                amount=formatted_amount,
                 account_name=account.account_name,
                 account_number=account.account_number,
                 currency=currency_value,
                 description=transaction.description,
                 transaction_date=transaction.completed_at or transaction.created_at,
                 reference=transaction.reference,
-                balance=transaction.balance_after
+                balance=formated_balance
             )
         except Exception as email_error:
-            logger.error(f"Failed to send transaction alert: {e}")
+            logger.error(f"Failed to send transaction alert: {email_error}")
 
         return {
                 "status": "success",
