@@ -4,6 +4,9 @@ from typing import Union
 def format_currency(
         amount: Union[Decimal, float, str, int]
 ) -> str:
+    """Used to format amount
+       Amount can be either decimal, float, string or integer
+    """
     try:
         decimal_amount = Decimal(str(amount))
         return f"{decimal_amount:,.2f}"
@@ -19,3 +22,4 @@ def parse_amount(
         return Decimal(str(amount))
     except (ValueError, TypeError, AttributeError):
         raise ValueError(f"Could not convert amount {amount} to Decimal")
+    
