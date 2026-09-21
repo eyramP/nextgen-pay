@@ -10,6 +10,7 @@ from sqlmodel import Column, Field, Relationship, SQLModel
 from backend.app.transaction.schema import TransactionBaseSchema
 
 if TYPE_CHECKING:
+    # This prevents cricular imports errors 
     from backend.app.auth.models import User
     from backend.app.bank_account.models import BankAccount
 

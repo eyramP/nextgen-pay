@@ -79,3 +79,4 @@ class CurrencyConversionSchema(SQLModel):
     converted_amount: str
     conversion_rate: Decimal
     conversion_fee: Decimal = Field(default=Decimal("0.0"))
+    

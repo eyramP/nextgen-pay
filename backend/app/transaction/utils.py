@@ -11,11 +11,11 @@ from backend.app.core.logging import get_logger
 logger = get_logger()
 
 async def mark_transaction_failed(
-        transaction: Transaction,
-        reason: TransactionFailureReason,
-        details: dict,
-        session: AsyncSession,
-        error_message: Optional[str] = None,
+    transaction: Transaction,
+    reason: TransactionFailureReason,
+    details: dict,
+    session: AsyncSession,
+    error_message: Optional[str] = None,
 ) -> None:
     try:
         transaction.status = TransactionStatusEnum.Failed
@@ -50,4 +50,4 @@ async def mark_transaction_failed(
         )
     except Exception as e:
         logger.error(f"Error marking transaction as failed: {e}")
-        raise 
+        raise

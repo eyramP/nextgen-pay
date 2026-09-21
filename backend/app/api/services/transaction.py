@@ -17,6 +17,7 @@ from backend.app.auth.models import User
 logger = get_logger()
 
 async def process_deposit(
+        # * means all arguments passed must be keyword arguments
         *,
         amount: Decimal,
         account_id: UUID,
@@ -54,7 +55,7 @@ async def process_deposit(
                 }
             )
 
-        reference = f"DEP{uuid.uuid4().hex[1:8].upper()}"
+        reference = f"DEP{uuid.uuid4().hex[:8].upper()}"
 
         balance_before = Decimal(str(account.balance))
         balance_after = balance_before + amount
@@ -84,7 +85,7 @@ async def process_deposit(
             transaction.transaction_metadata["teller_name"] = teller.full_name
             transaction.transaction_metadata["teller_email"] = teller.email
 
-        account.balance = balance_after
+        account.balance = float(balance_after)
 
         transaction.status = TransactionStatusEnum.Completed
         transaction.completed_at = datetime.now(timezone.utc)

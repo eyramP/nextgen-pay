@@ -43,7 +43,7 @@ async def create_deposit(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail={
                     "status": "error",
-                    "message": "Account is required"
+                    "message": "Account number is required"
                 }
             )
 

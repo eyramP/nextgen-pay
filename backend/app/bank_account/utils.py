@@ -1,4 +1,7 @@
 import secrets
+from decimal import ROUND_HALF_UP
+from typing import Tuple
+from decimal import Decimal
 
 from fastapi import HTTPException, status
 from backend.app.bank_account.enums import AccountCurrencyEnum
@@ -80,3 +83,70 @@ def generate_account_number(currency: AccountCurrencyEnum) -> str:
                 "message": f"Failed to generate account numner: {e}"
             }
         )
+
+# This will come from an external API in real world applications
+EXCHANGE_RATES = {
+    "USD": {"EUR": Decimal("0.9"),"GBP": Decimal("0.79"),"GHS": Decimal("11.66"),},
+    "EUR": {"USD": Decimal("1.08"),"GBP": Decimal("0.86"),"GHS": Decimal("12.66"),},
+    "GBP": {"USD": Decimal("1.26"),"EUR": Decimal("1.17"),"GHS": Decimal("14.66"),},
+    "GHS": {"USD": Decimal("0.086"),"EUR": Decimal("0.067"),"GBP": Decimal("0.055"),}
+}
+
+CONVERSION_FEE_RATE = Decimal("0.005")
+
+def get_exchange_rate(
+    from_currency: AccountCurrencyEnum,
+    to_currency: AccountCurrencyEnum,
+) -> Decimal:
+    if from_currency == to_currency:
+        return Decimal("1.0")
+
+    try:
+        rate = EXCHANGE_RATES[from_currency][to_currency]
+
+        return rate.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    except KeyError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "status": "error",
+                "message": f"Exchange rate not available for {from_currency} to {to_currency}"
+            }
+        )
+
+def calculate_conversion(
+    amount: Decimal,
+    from_currency: AccountCurrencyEnum,
+    to_currency: AccountCurrencyEnum,
+) -> Tuple[Decimal, Decimal, Decimal]:
+    """
+    Function returns a tuple with
+    1. Converted amount
+    2. Exchange rate
+    3. Conversion fee
+    """
+    if from_currency == to_currency:
+        """
+        This returns the original amount with no fee
+        if from_currency == to_currency
+
+        NB: quantize is used to round a decimal to a fix number of decimal places
+        ROUND_HALF_UP: rounds the number that is a the third decimal up and add it 1 to the second decimal place one 
+        """
+        return amount, Decimal("1.0"), Decimal("0")
+    exchange_rate = get_exchange_rate(from_currency, to_currency)
+
+    """NB: quantize is used to round a decimal to a fix number of decimal places
+        ROUND_HALF_UP: rounds the number that is a the third decimal up and add it 1 to the second decimal place one
+    """
+    conversion_fee = (amount * CONVERSION_FEE_RATE).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+    amount_after_fee = amount - conversion_fee
+
+    converted_amount = (amount_after_fee * exchange_rate).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+    return converted_amount, exchange_rate, conversion_fee
