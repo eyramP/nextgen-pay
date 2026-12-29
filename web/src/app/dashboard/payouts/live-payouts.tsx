@@ -1,16 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
-import { ApiError, getSignedIn } from "@/lib/api";
+import { ApiError, getSignedIn, postSignedIn } from "@/lib/api";
 import { cedis } from "@/lib/money";
 import type { NextPayout, PayoutPage } from "@/lib/payouts";
 import { weekdayAndDate } from "@/lib/time";
 import { usePolling } from "@/lib/use-polling";
 
+import { PayoutProblems } from "../payout-messages";
 import { PayoutRow } from "./payout-row";
 
 const CHECK_EVERY_MS = 5000;
@@ -28,13 +29,14 @@ function merged(shown: PayoutPage, latest: PayoutPage): PayoutPage {
 /** What goes out next and what went out before, kept up to date while it is open */
 export function LivePayouts({
   path,
-  hasAccount,
+  useAgainPath,
   first,
   firstNext,
   children,
 }: {
   path: string;
-  hasAccount: boolean;
+  /** Only for the owner */
+  useAgainPath: string | null;
   first: PayoutPage;
   firstNext: NextPayout;
   /** The account, which goes between the two */
@@ -45,14 +47,16 @@ export function LivePayouts({
   const [list, setList] = useState(first);
   const [error, setError] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
   const rows = useRef<HTMLUListElement>(null);
 
-  function failed(e: unknown, message: string) {
+  /** No longer in this team, so ask again which shops to show */
+  function refreshIfGone(e: unknown) {
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
-      // No longer in this team, so ask again which shops to show
       router.refresh();
     }
-    setError(message);
   }
 
   async function check() {
@@ -65,11 +69,30 @@ export function LivePayouts({
       setList((shown) => merged(shown, latest));
       setError("");
     } catch (e) {
-      failed(e, "We can't check your payouts right now. Still trying…");
+      refreshIfGone(e);
+      setError("We can't check your payouts right now. Still trying…");
     }
   }
 
   usePolling(check, CHECK_EVERY_MS);
+
+  async function useAgain() {
+    setStarting(true);
+    setStartError("");
+    try {
+      await postSignedIn(useAgainPath!);
+      flushSync(() =>
+        setUpcoming((payout) => ({ ...payout, account: "ready" })),
+      );
+      // The button is gone now, and this says when the money goes out
+      heading.current?.focus();
+    } catch (e) {
+      refreshIfGone(e);
+      setStartError("That didn't work. Please try again.");
+    } finally {
+      setStarting(false);
+    }
+  }
 
   async function loadMore() {
     setLoadingMore(true);
@@ -88,7 +111,8 @@ export function LivePayouts({
         ?.focus({ preventScroll: true });
       setError("");
     } catch (e) {
-      failed(e, "We couldn't load more payouts.");
+      refreshIfGone(e);
+      setError("We couldn't load more payouts.");
     } finally {
       setLoadingMore(false);
     }
@@ -96,7 +120,26 @@ export function LivePayouts({
 
   return (
     <>
-      <Upcoming payout={upcoming} hasAccount={hasAccount} />
+      <PayoutProblems payout={upcoming} isOwner={useAgainPath !== null}>
+        {useAgainPath && (
+          <div>
+            {" "}
+            <Button
+              className="h-11 px-4"
+              disabled={starting}
+              onClick={useAgain}
+            >
+              {starting ? "One moment…" : "It's solved, use it again"}
+            </Button>
+            {startError && (
+              <p role="alert" className="mt-2 text-destructive">
+                {startError}
+              </p>
+            )}
+          </div>
+        )}
+      </PayoutProblems>
+      <Upcoming payout={upcoming} heading={heading} />
       {children}
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-3">
@@ -135,29 +178,33 @@ export function LivePayouts({
 }
 
 function Upcoming({
-  payout: { day, amount, smallest },
-  hasAccount,
+  payout: { day, amount, smallest, account },
+  heading,
 }: {
   payout: NextPayout;
-  hasAccount: boolean;
+  heading: Ref<HTMLHeadingElement>;
 }) {
   const enough = amount >= smallest;
   return (
     <div className="rounded-lg bg-card p-5 text-card-foreground">
-      <h3 className="font-medium">
-        {hasAccount && enough ? "Next payout" : "Waiting to be paid out"}
+      <h3 ref={heading} tabIndex={-1} className="font-medium outline-none">
+        {account === "ready" && enough
+          ? "Next payout"
+          : "Waiting to be paid out"}
       </h3>
       <p className="text-5xl font-extrabold tracking-tight wrap-anywhere">
         {cedis(amount)}
       </p>
       <p>
-        {!hasAccount
+        {account === "none"
           ? "It goes out on the first working day after a payout account is added."
-          : enough
-            ? `${weekdayAndDate(day)} at 7:00 am, with anything else you're paid before midnight the day before.`
-            : amount === 0
-              ? "Nothing yet. What customers pay you today goes out on the next working day."
-              : `Payouts start at ${cedis(smallest)}. Less than that waits and is added to the next one.`}
+          : account === "stopped"
+            ? "It goes out on the first working day after the payout account is used again."
+            : enough
+              ? `${weekdayAndDate(day)} at 7:00 am, with anything else you're paid before midnight the day before.`
+              : amount === 0
+                ? "Nothing yet. What customers pay you today goes out on the next working day."
+                : `Payouts start at ${cedis(smallest)}. Less than that waits and is added to the next one.`}
       </p>
     </div>
   );

@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { homePath, type Home } from "@/lib/payments";
-import { payoutAccountPath, type PayoutAccountPage } from "@/lib/payouts";
+import { nextPayoutPath, type NextPayout } from "@/lib/payouts";
 import {
   canManagePayouts,
+  canSeePayouts,
   canTakePayments,
   getMe,
   signedInGet,
@@ -41,17 +42,18 @@ async function Account() {
 
 async function ShopHome({ merchant }: { merchant: Me["merchants"][number] }) {
   const id = merchant.merchant_id;
-  const [first, payouts] = await Promise.all([
+  const [first, firstPayout] = await Promise.all([
     signedInGet<Home>(homePath(id, "today")),
-    canManagePayouts(merchant)
-      ? signedInGet<PayoutAccountPage>(payoutAccountPath(id))
+    canSeePayouts(merchant)
+      ? signedInGet<NextPayout>(nextPayoutPath(id))
       : null,
   ]);
   return (
     <LiveHome
       merchant={merchant}
       canTakePayments={canTakePayments(merchant)}
-      needsPayoutAccount={payouts?.account === null}
+      canManagePayouts={canManagePayouts(merchant)}
+      firstPayout={firstPayout}
       first={first}
     />
   );

@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -19,10 +18,12 @@ import {
   type Home,
   type View,
 } from "@/lib/payments";
+import type { NextPayout } from "@/lib/payouts";
 import type { Me } from "@/lib/session";
 import { usePolling } from "@/lib/use-polling";
 
 import { Choices } from "./choices";
+import { HomePayouts } from "./home-payouts";
 import { PaymentRow } from "./payment-row";
 import { SalesCalendar } from "./sales-calendar";
 import { SoundSwitch } from "./sound-switch";
@@ -43,13 +44,15 @@ function GetPaidLink({ children }: { children: string }) {
 export function LiveHome({
   merchant,
   canTakePayments,
-  needsPayoutAccount,
+  canManagePayouts,
+  firstPayout,
   first,
 }: {
   merchant: Me["merchants"][number];
   canTakePayments: boolean;
-  /** Only for the owner, who can add one */
-  needsPayoutAccount: boolean;
+  canManagePayouts: boolean;
+  /** Null for those who don't see payouts */
+  firstPayout: NextPayout | null;
   first: Home;
 }) {
   const router = useRouter();
@@ -121,7 +124,11 @@ export function LiveHome({
   const problem = error && (
     <div role="alert" className="flex flex-wrap items-center gap-3">
       <p className="text-destructive">{error}</p>
-      <Button variant="outline" className="h-11 px-4" onClick={() => load(view)}>
+      <Button
+        variant="outline"
+        className="h-11 px-4"
+        onClick={() => load(view)}
+      >
         Try again
       </Button>
     </div>
@@ -142,19 +149,12 @@ export function LiveHome({
         {news}
       </p>
 
-      {needsPayoutAccount && home.newest_paid && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-input p-5">
-          <div>
-            <h2 className="text-xl font-bold">Your money is waiting</h2>
-            <p>Tell us where to send it. We keep it for you until then.</p>
-          </div>
-          <Link
-            href="/dashboard/payouts"
-            className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4")}
-          >
-            Add a payout account
-          </Link>
-        </div>
+      {firstPayout && home.newest_paid && (
+        <HomePayouts
+          merchantId={merchant.merchant_id}
+          isOwner={canManagePayouts}
+          first={firstPayout}
+        />
       )}
 
       {isNew && problem}

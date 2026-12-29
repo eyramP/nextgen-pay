@@ -6,18 +6,17 @@ import { Button } from "@/components/ui/button";
 import { ApiError, getSignedIn } from "@/lib/api";
 import { cedis } from "@/lib/money";
 import type { PaymentPage } from "@/lib/payments";
-import type { Payout } from "@/lib/payouts";
+import { WHY_FAILED, type Payout } from "@/lib/payouts";
 import { dateAndTime } from "@/lib/time";
 
 import { PaymentRow } from "../payment-row";
 import { DetailRows, Row } from "../row";
 
-const STATUSES = { sending: "On its way", paid: "Paid out", failed: "Failed" };
-
-const FAILED = {
-  account: "The account can't receive this money.",
-  provider: "Something went wrong at the company that sends the money.",
-  not_sent: "It didn't reach the company that sends the money.",
+const STATUSES = {
+  waiting: "Waiting for a check",
+  sending: "On its way",
+  paid: "Paid out",
+  failed: "Failed",
 };
 
 /** One payout in a list. Pressing it shows how it was made up, and its payments. */
@@ -27,13 +26,21 @@ export function PayoutRow({ payout, path }: { payout: Payout; path: string }) {
     [
       "Why it failed",
       status === "failed" &&
-        `${FAILED[payout.failure_reason ?? "provider"]} The money is back in your balance.`,
+        `${WHY_FAILED[payout.failure_reason ?? "provider"]} The money is back in your balance.`,
+    ],
+    [
+      "Why it waits",
+      status === "waiting" &&
+        "We check large payouts before we send them. The money is set aside for you.",
     ],
     ["Customers paid", cedis(sales)],
     ["Our fees", cedis(-fees)],
     ["Left over from before", left_over !== 0 && cedis(left_over)],
     ["Payout", cedis(payout.amount)],
-    ["Sent to", `${payout.institution_name}, ${payout.number}`],
+    [
+      status === "waiting" ? "Goes to" : "Sent to",
+      `${payout.institution_name}, ${payout.number}`,
+    ],
     ["Started", dateAndTime(payout.created_at)],
     [
       status === "paid" ? "Paid out" : "Ended",

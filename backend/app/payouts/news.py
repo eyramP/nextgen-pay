@@ -1,0 +1,77 @@
+"""Telling owners what happened to their payouts"""
+
+import uuid
+
+from backend.app.core.db import async_session
+from backend.app.core.emails import messages
+from backend.app.core.logging import get_logger
+from backend.app.core.money import cedis
+from backend.app.merchants.service import get_merchant, owner_emails
+from backend.app.payouts.institutions import INSTITUTIONS, hidden_number
+from backend.app.payouts.models import (
+    Payout,
+    PayoutAccount,
+    PayoutFailure,
+    PayoutStatus,
+)
+from backend.app.payouts.simulator import SIMULATOR
+
+logger = get_logger()
+
+NEXT_WORKING_DAY = (
+    "The money is back in your balance. We try again on the next working day."
+)
+
+# Why, and what happens next
+FAILED = {
+    PayoutFailure.ACCOUNT: (
+        "The account couldn't receive the money.",
+        "The money is back in your balance, and payouts have stopped. Ask your bank or "
+        "mobile money network what is wrong. When it is solved, open Payouts and choose "
+        "to use it again.",
+    ),
+    PayoutFailure.PROVIDER: (
+        "Something went wrong at the company that sends the money.",
+        NEXT_WORKING_DAY,
+    ),
+    PayoutFailure.NOT_SENT: (
+        "It didn't reach the company that sends the money.",
+        NEXT_WORKING_DAY,
+    ),
+}
+WAITING = (
+    "We check large payouts before we send them.",
+    "You don't have to do anything. The money is set aside for you.",
+)
+
+
+async def email_owner(payout_id: uuid.UUID) -> None:
+    """After a payout failed or has to wait. The money is already saved, so an email
+    that can't be sent never raises."""
+    try:
+        async with async_session() as session:
+            payout = await session.get_one(Payout, payout_id)
+            account = await session.get_one(PayoutAccount, payout.account_id)
+            merchant = await get_merchant(payout.merchant_id, session)
+            owners = await owner_emails(payout.merchant_id, session)
+        failed = payout.status == PayoutStatus.FAILED
+        reason, what_next = (
+            FAILED[payout.failure_reason or PayoutFailure.PROVIDER]
+            if failed
+            else WAITING
+        )
+        for email in owners:
+            messages.send_payout_problem_email(
+                email,
+                failed=failed,
+                business_name=merchant.business_name,
+                amount=cedis(payout.amount),
+                account=f"{INSTITUTIONS[account.institution]} "
+                f"{hidden_number(account.institution, account.number)}",
+                reason=reason,
+                what_next=what_next,
+                simulated=payout.provider == SIMULATOR,
+            )
+    except Exception as e:
+        # Only the kind of error, because the rest can hold their email
+        logger.error(f"No email about payout {payout_id}: {type(e).__name__}")

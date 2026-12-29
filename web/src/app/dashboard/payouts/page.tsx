@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import {
+  nextPayoutPath,
   payoutAccountPath,
   payoutsPath,
   type NextPayout,
@@ -70,7 +71,7 @@ async function Shop({
   const [{ account, banks }, first, firstNext] = await Promise.all([
     signedInGet<PayoutAccountPage>(path),
     signedInGet<PayoutPage>(payouts),
-    signedInGet<NextPayout>(`${payouts}/next`),
+    signedInGet<NextPayout>(nextPayoutPath(shop.merchant_id)),
   ]);
   return (
     <section className="flex flex-col gap-8">
@@ -81,7 +82,11 @@ async function Shop({
       )}
       <LivePayouts
         path={payouts}
-        hasAccount={account !== null}
+        useAgainPath={
+          account && canManagePayouts(shop)
+            ? `${path}/${account.id}/use-again`
+            : null
+        }
         first={first}
         firstNext={firstNext}
       >

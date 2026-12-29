@@ -61,7 +61,7 @@ at once. Payouts are simulated too. The end of the account number decides what h
 
 | Number ends in | What happens |
 |---|---|
-| `0001` | The account can't receive it, and the money goes back to the balance |
+| `0001` | The account can't receive it. The money goes back to the balance, and payouts stop until the owner uses the account again |
 | `0002` | Something goes wrong at the company, and the money goes back too |
 | `0004` | Arrives after a minute |
 | `0005` | The company's reply is lost, but the money arrives |
@@ -69,6 +69,9 @@ at once. Payouts are simulated too. The end of the account number decides what h
 | `0007` | No clear answer, so it stays on its way |
 | `0009` | No such account, so it can't be added |
 | anything else | Arrives after a few seconds |
+
+Payouts of more than GHS 20,000 wait for a check, which our staff can't do yet. To try it with less, set
+`CHECK_PAYOUTS_ABOVE` to a lower amount in pesewas in `.envs/.env.local`.
 
 `make holidays` lists the days without payouts. The dates for 2027 are what to expect, not the
 government's own list. Correct them when it announces them:

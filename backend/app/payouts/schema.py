@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -91,8 +92,21 @@ class PayoutPage(BaseModel):
     next: uuid.UUID | None
 
 
+class FailedPayout(BaseModel):
+    amount: int
+    reason: PayoutFailure
+
+
 class NextPayout(BaseModel):
+    """What comes next, and what is in the way"""
+
     day: date
     # Pesewas ready for that day so far. Less than the smallest waits
     amount: int
     smallest: int
+    # Stopped: it could not receive a payout, and the owner has to confirm it again
+    account: Literal["none", "ready", "stopped"]
+    # The latest payout, if it failed. Its money is in the amount again
+    failed: FailedPayout | None
+    # Pesewas in payouts that wait for a check
+    waiting: int

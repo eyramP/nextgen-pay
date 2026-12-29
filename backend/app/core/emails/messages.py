@@ -80,6 +80,32 @@ def send_payout_account_code_email(
     )
 
 
+def send_payout_problem_email(
+    email: str,
+    *,
+    failed: bool,
+    business_name: str,
+    amount: str,
+    account: str,
+    reason: str,
+    what_next: str,
+    simulated: bool,
+) -> None:
+    queue_email(
+        "payout_problem",
+        "A payout didn't go through" if failed else "A payout is waiting for a check",
+        email,
+        failed=failed,
+        business_name=business_name,
+        amount=amount,
+        account=account,
+        reason=reason,
+        what_next=what_next,
+        simulated=simulated,
+        payouts_url=f"{settings.WEB_BASE_URL}/dashboard/payouts",
+    )
+
+
 def send_password_reset_email(email: str, token: str) -> None:
     queue_email(
         "password_reset",

@@ -201,3 +201,19 @@ async def confirm(
     await session.commit()
     logger.info(f"Merchant {merchant_id} has a payout account, added by {user_id}")
     return draft
+
+
+async def use_again(
+    merchant_id: uuid.UUID, id: uuid.UUID, session: AsyncSession
+) -> PayoutAccount:
+    """The owner says the account works again. Safe to repeat.
+
+    No code is needed, because the money goes to the same account as before.
+    """
+    await lock_merchant(merchant_id, session)
+    account = await get_account(merchant_id, session)
+    if account is None or account.id != id:
+        raise api_error(404, "The shop no longer uses this account")
+    account.stopped_at = None
+    await session.commit()
+    return account

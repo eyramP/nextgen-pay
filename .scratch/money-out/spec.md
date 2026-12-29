@@ -191,7 +191,8 @@ moves: payouts and refunds are simulated and say so.
 
 ## Not included
 
-- Phase 6: approving payouts, card disputes, the staff console, fraud checks on names.
+- Phase 6: approving payouts, card disputes, the staff console (also to add and remove holidays), fraud
+  checks on names.
 - Phase 7: text messages. Phase 8: trying notifications on a real phone.
 - A "Pay me now" button, several accounts per shop, statement files, cancelling a refund, emails to
   customers, and real money.

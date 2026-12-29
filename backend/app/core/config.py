@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     # When payouts go out, in Ghana time, and the least that is sent, in pesewas
     PAYOUT_HOUR: int = 7
     SMALLEST_PAYOUT: int = 10_00
+    # Larger payouts wait until one of our staff has checked them
+    CHECK_PAYOUTS_ABOVE: int = 20_000_00
     # How long a link to a private document works
     PRIVATE_IMAGE_LINK_MINUTES: int = 5
 

@@ -7,6 +7,14 @@ export type PayoutAccount = {
   simulated: boolean;
 };
 
+export type PayoutFailure = "account" | "provider" | "not_sent";
+
+export const WHY_FAILED: Record<PayoutFailure, string> = {
+  account: "The account couldn't receive the money.",
+  provider: "Something went wrong at the company that sends the money.",
+  not_sent: "It didn't reach the company that sends the money.",
+};
+
 export type Payout = {
   id: string;
   amount: number;
@@ -14,8 +22,8 @@ export type Payout = {
   sales: number;
   fees: number;
   left_over: number;
-  status: "sending" | "paid" | "failed";
-  failure_reason: "account" | "provider" | "not_sent" | null;
+  status: "waiting" | "sending" | "paid" | "failed";
+  failure_reason: PayoutFailure | null;
   created_at: string;
   completed_at: string | null;
   institution_name: string;
@@ -29,7 +37,17 @@ export type PayoutPage = {
   next: string | null;
 };
 
-export type NextPayout = { day: string; amount: number; smallest: number };
+export type NextPayout = {
+  day: string;
+  amount: number;
+  smallest: number;
+  /** Stopped: it couldn't receive a payout, until the owner confirms it again */
+  account: "none" | "ready" | "stopped";
+  /** The latest payout, if it failed */
+  failed: { amount: number; reason: PayoutFailure } | null;
+  /** The total of payouts that wait for a check */
+  waiting: number;
+};
 
 export type PayoutAccountPage = {
   account: PayoutAccount | null;
@@ -41,3 +59,6 @@ export const payoutAccountPath = (merchantId: string) =>
 
 export const payoutsPath = (merchantId: string) =>
   `/merchants/${merchantId}/payouts`;
+
+export const nextPayoutPath = (merchantId: string) =>
+  `${payoutsPath(merchantId)}/next`;

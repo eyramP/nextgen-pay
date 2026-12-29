@@ -41,6 +41,11 @@ class PayoutAccount(SQLModel, table=True):
         default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
     )
 
+    # Since when nothing is sent to it, because it could not receive a payout
+    stopped_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
+
     # Only a hash of the emailed code is stored
     code_hash: str = Field(max_length=64, default="")
     code_expires_at: datetime | None = Field(
@@ -50,6 +55,7 @@ class PayoutAccount(SQLModel, table=True):
 
 
 class PayoutStatus(str, Enum):
+    WAITING = "waiting"  # large, so our staff check it before it is sent
     SENDING = "sending"  # until the provider says how it ended
     PAID = "paid"
     FAILED = "failed"  # the money is back in the balance

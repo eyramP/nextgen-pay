@@ -4,7 +4,13 @@ import uuid
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from backend.app.merchants.models import Merchant, MerchantKind, MerchantMember
+from backend.app.auth.models import User
+from backend.app.merchants.models import (
+    Merchant,
+    MerchantKind,
+    MerchantMember,
+    MerchantRole,
+)
 
 # Placeholders until the business agrees its real terms. Amounts are pesewas.
 # The business limits are only for a business that our staff have checked
@@ -82,3 +88,15 @@ async def get_membership(
             )
         )
     ).first()
+
+
+async def owner_emails(merchant_id: uuid.UUID, session: AsyncSession) -> list[str]:
+    owners = await session.exec(
+        select(User.email)
+        .join(MerchantMember, col(MerchantMember.user_id) == col(User.id))
+        .where(
+            MerchantMember.merchant_id == merchant_id,
+            MerchantMember.role == MerchantRole.OWNER,
+        )
+    )
+    return list(owners.all())

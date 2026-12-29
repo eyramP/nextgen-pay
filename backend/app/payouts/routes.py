@@ -5,7 +5,6 @@ from fastapi import APIRouter, Depends, Query, status
 
 from backend.app.auth.deps import CurrentUser, DbSession
 from backend.app.auth.schema import Message
-from backend.app.core.config import settings
 from backend.app.merchants.deps import require_permission
 from backend.app.merchants.models import MerchantMember
 from backend.app.merchants.permissions import Permission
@@ -72,6 +71,14 @@ async def confirm(
     return PayoutAccountView.of(account)
 
 
+@router.post("/payout-account/{id}/use-again")
+async def use_again(
+    id: uuid.UUID, member: CanManage, session: DbSession
+) -> PayoutAccountView:
+    account = await service.use_again(member.merchant_id, id, session)
+    return PayoutAccountView.of(account)
+
+
 Limit = Annotated[int, Query(ge=1, le=100)]
 
 
@@ -90,8 +97,7 @@ async def list_payouts(
 
 @router.get("/payouts/next")
 async def get_next_payout(member: CanView, session: DbSession) -> NextPayout:
-    day, amount = await payday.next_payout(member.merchant_id, session)
-    return NextPayout(day=day, amount=amount, smallest=settings.SMALLEST_PAYOUT)
+    return await payday.next_payout(member.merchant_id, session)
 
 
 @router.get("/payouts/{payout_id}/payments")
