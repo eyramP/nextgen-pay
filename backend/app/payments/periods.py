@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from enum import Enum
 
 
@@ -9,19 +9,32 @@ class Period(str, Enum):
     LAST_MONTH = "last_month"
 
 
-def period_range(period: Period, now: datetime) -> tuple[datetime, datetime]:
-    """From the start up to, but not including, the end.
+# From the start up to, but not including, the end
+Range = tuple[datetime, datetime]
 
-    Ghana keeps UTC all year, so days and months start at midnight UTC.
-    """
-    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    tomorrow = today + timedelta(days=1)
-    this_month = today.replace(day=1)
+
+def _midnight(day: date) -> datetime:
+    """Ghana keeps UTC all year, so days and months start at midnight UTC."""
+    return datetime.combine(day, time.min, timezone.utc)
+
+
+def day_range(day: date) -> Range:
+    return _midnight(day), _midnight(day + timedelta(days=1))
+
+
+def month_range(day: date) -> Range:
+    """The whole month that this day is in"""
+    first = day.replace(day=1)
+    # The 1st plus 32 days is always in the next month
+    return _midnight(first), _midnight((first + timedelta(days=32)).replace(day=1))
+
+
+def period_range(period: Period, now: datetime) -> Range:
+    today = now.date()
     if period == Period.TODAY:
-        return today, tomorrow
+        return day_range(today)
     if period == Period.LAST_7_DAYS:
-        return today - timedelta(days=6), tomorrow
+        return _midnight(today - timedelta(days=6)), day_range(today)[1]
     if period == Period.THIS_MONTH:
-        # The 1st plus 32 days is always in the next month
-        return this_month, (this_month + timedelta(days=32)).replace(day=1)
-    return (this_month - timedelta(days=1)).replace(day=1), this_month
+        return month_range(today)
+    return month_range(today.replace(day=1) - timedelta(days=1))

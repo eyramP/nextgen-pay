@@ -3,16 +3,25 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiError, getSignedIn } from "@/lib/api";
 import { chime } from "@/lib/chime";
 import { cedis } from "@/lib/money";
-import { homePath, PERIODS, type Home, type Period } from "@/lib/payments";
+import {
+  homePath,
+  PERIODS,
+  viewName,
+  viewOf,
+  type Home,
+  type View,
+} from "@/lib/payments";
 import type { Me } from "@/lib/session";
 import { usePolling } from "@/lib/use-polling";
 
 import { PaymentRow } from "./payment-row";
+import { SalesCalendar } from "./sales-calendar";
 import { SoundSwitch } from "./sound-switch";
 
 const CHECK_EVERY_MS = 4000;
@@ -38,7 +47,7 @@ export function LiveHome({
   first: Home;
 }) {
   const router = useRouter();
-  const [period, setPeriod] = useState<Period>(first.period);
+  const [view, setView] = useState(viewOf(first));
   const [home, setHome] = useState(first);
   const [justPaid, setJustPaid] = useState<string[]>([]);
   const [news, setNews] = useState("");
@@ -46,12 +55,13 @@ export function LiveHome({
   // What is on screen now, and which request is the latest
   const shown = useRef(first);
   const requests = useRef(0);
+  const heading = useRef<HTMLHeadingElement>(null);
 
-  async function load(period: Period) {
+  async function load(view: View) {
     const request = ++requests.current;
     try {
       const next = await getSignedIn<Home>(
-        homePath(merchant.merchant_id, period),
+        homePath(merchant.merchant_id, view),
       );
       if (request !== requests.current) return;
       announce(shown.current, next);
@@ -74,7 +84,7 @@ export function LiveHome({
       setNews(`${cedis(newest.amount)} received from ${newest.customer_phone}`);
       chime();
     }
-    if (before.period !== next.period) return;
+    if (viewOf(before) !== viewOf(next)) return;
     const known = new Set(
       before.payments.filter((p) => p.status === "paid").map((p) => p.id),
     );
@@ -84,16 +94,32 @@ export function LiveHome({
     if (paid.length) setJustPaid(paid);
   }
 
-  usePolling(() => load(period), CHECK_EVERY_MS);
+  usePolling(() => load(view), CHECK_EVERY_MS);
 
-  function choose(period: Period) {
-    setPeriod(period);
+  function choose(view: View) {
+    setView(view);
     setError("");
     setJustPaid([]); // or old ones light up again when their list returns
-    void load(period);
+    void load(view);
   }
 
+  function chooseDay(day: string) {
+    flushSync(() => choose(day));
+    // The total is above the calendar, often out of sight on a phone
+    heading.current?.focus();
+  }
+
+  const loaded = viewOf(home) === view;
   const isNew = !home.newest_paid && !home.payments.length;
+
+  const problem = error && (
+    <div role="alert" className="flex flex-wrap items-center gap-3">
+      <p className="text-destructive">{error}</p>
+      <Button variant="outline" className="h-11 px-4" onClick={() => load(view)}>
+        Try again
+      </Button>
+    </div>
+  );
 
   return (
     <section className="flex flex-col gap-6">
@@ -110,6 +136,7 @@ export function LiveHome({
         {news}
       </p>
 
+      {isNew && problem}
       {isNew ? (
         <div className="flex flex-col items-start gap-4 rounded-lg bg-card p-5 text-card-foreground">
           {canTakePayments ? (
@@ -135,62 +162,66 @@ export function LiveHome({
             {Object.entries(PERIODS).map(([value, name]) => (
               <Button
                 key={value}
-                variant={period === value ? "default" : "outline"}
-                aria-pressed={period === value}
+                variant={view === value ? "default" : "outline"}
+                aria-pressed={view === value}
                 className="h-auto min-h-11 px-2 text-sm whitespace-normal sm:px-4"
-                onClick={() => choose(value as Period)}
+                onClick={() => choose(value)}
               >
                 {name}
               </Button>
             ))}
           </div>
 
-          {home.period === period ? (
-            <>
-              <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg bg-card p-5 text-card-foreground">
-                <div>
-                  <h2 className="font-medium">{PERIODS[period]}</h2>
+          <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg bg-card p-5 text-card-foreground">
+            <div>
+              <h2
+                ref={heading}
+                tabIndex={-1}
+                className="scroll-mt-5 font-medium outline-none"
+              >
+                {viewName(view)}
+              </h2>
+              {loaded ? (
+                <>
                   <p className="text-5xl font-extrabold tracking-tight wrap-anywhere">
                     {cedis(home.total)}
                   </p>
                   <p className="text-muted-foreground">
                     {home.count === 1 ? "1 payment" : `${home.count} payments`}
                   </p>
-                </div>
-                {canTakePayments && <GetPaidLink>Take a payment</GetPaidLink>}
-              </div>
-              <div>
-                <h2 className="mb-2 text-xl font-bold">Latest payments</h2>
-                {home.payments.length ? (
-                  <ul className="divide-y border-y">
-                    {home.payments.map((payment) => (
-                      <PaymentRow
-                        key={payment.id}
-                        payment={payment}
-                        justPaid={justPaid.includes(payment.id)}
-                      />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-muted-foreground">
-                    No payments in this period.
-                  </p>
-                )}
-              </div>
-            </>
-          ) : (
-            !error && <p role="status">Loading your payments…</p>
+                </>
+              ) : (
+                !error && <p role="status">Loading your payments…</p>
+              )}
+            </div>
+            {canTakePayments && <GetPaidLink>Take a payment</GetPaidLink>}
+          </div>
+
+          {problem}
+          {loaded && (
+            <div>
+              <h2 className="mb-2 text-xl font-bold">Latest payments</h2>
+              {home.payments.length ? (
+                <ul className="divide-y border-y">
+                  {home.payments.map((payment) => (
+                    <PaymentRow
+                      key={payment.id}
+                      payment={payment}
+                      justPaid={justPaid.includes(payment.id)}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted-foreground">
+                  No payments {home.day ? "on this day" : "in this period"}.
+                </p>
+              )}
+            </div>
+          )}
+          {home.newest_paid && (
+            <SalesCalendar home={home} chosen={view} onChoose={chooseDay} />
           )}
         </>
-      )}
-
-      {error && (
-        <div role="alert" className="flex flex-wrap items-center gap-3">
-          <p className="text-destructive">{error}</p>
-          <Button variant="outline" className="h-11 px-4" onClick={() => load(period)}>
-            Try again
-          </Button>
-        </div>
       )}
     </section>
   );

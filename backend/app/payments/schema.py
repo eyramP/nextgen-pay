@@ -1,6 +1,6 @@
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, computed_field
@@ -98,8 +98,15 @@ class PaymentPage(BaseModel):
     next: uuid.UUID | None
 
 
+class DaySales(BaseModel):
+    day: date
+    total: int
+
+
 class Home(BaseModel):
-    period: Period
+    # What was asked for: a period or one day
+    period: Period | None
+    day: date | None
     # Paid payments only. Pesewas, before our fees
     total: int
     count: int
@@ -107,6 +114,10 @@ class Home(BaseModel):
     payments: list[PaymentView]
     # From any period, so the page can tell when a new one arrives
     newest_paid: PaymentView | None
+    today: date
+    # The first day of the month in the calendar, and its days with sales
+    month: date
+    days: list[DaySales]
 
 
 class Balance(BaseModel):

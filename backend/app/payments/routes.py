@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, status
@@ -54,19 +55,16 @@ async def request_payment(
 
 @router.get("/home")
 async def get_home(
-    member: CanView, session: DbSession, period: Period = Period.TODAY
+    member: CanView,
+    session: DbSession,
+    period: Period = Period.TODAY,
+    # Instead of the period
+    day: Annotated[
+        date | None, Query(ge=date(2020, 1, 1), le=date(2100, 1, 1))
+    ] = None,
 ) -> Home:
-    total, count, payments, newest = await service.home(
-        member.merchant_id, period, session
-    )
     return Home.model_validate(
-        {
-            "period": period,
-            "total": total,
-            "count": count,
-            "payments": payments,
-            "newest_paid": newest,
-        },
+        await service.home(member.merchant_id, period, day, session),
         from_attributes=True,
     )
 

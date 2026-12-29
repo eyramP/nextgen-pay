@@ -17,3 +17,13 @@ export const shortDateAndTime = format({
   hour: "2-digit",
   minute: "2-digit",
 });
+
+/** Tuesday 29 December */
+export const weekdayAndDate = format({
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
+/** December 2026 */
+export const monthAndYear = format({ month: "long", year: "numeric" });

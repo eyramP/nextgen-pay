@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlmodel import select, update
@@ -7,7 +7,7 @@ from sqlmodel import select, update
 from backend.app.auth.models import utc_now
 from backend.app.merchants.models import MerchantMember, MerchantRole
 from backend.app.payments.models import Payment
-from backend.app.payments.periods import Period, period_range
+from backend.app.payments.periods import Period, day_range, month_range, period_range
 from backend.tests.conftest import AUTH, activated, client, log_in
 from backend.tests.test_payments import later, pay
 
@@ -31,15 +31,35 @@ def test_where_periods_start_and_end(now, period, start, end):
     assert period_range(Period(period), now) == (start, end)
 
 
-async def home(who, shop, period="today") -> dict:
-    r = await who.get(f"{shop}/home", params={"period": period})
+@pytest.mark.parametrize(
+    "day,start,end",
+    [
+        (date(2026, 12, 31), utc(2026, 12, 1), utc(2027, 1, 1)),
+        (date(2028, 2, 1), utc(2028, 2, 1), utc(2028, 3, 1)),
+    ],
+)
+def test_where_a_month_starts_and_ends(day, start, end):
+    assert month_range(day) == (start, end)
+
+
+def test_where_a_day_starts_and_ends():
+    assert day_range(date(2026, 12, 31)) == (utc(2026, 12, 31), utc(2027, 1, 1))
+
+
+async def home(who, shop, period="today", **params) -> dict:
+    r = await who.get(f"{shop}/home", params={"period": period, **params})
     assert r.status_code == 200, r.text
     return r.json()
 
 
 async def test_a_new_shop(ama, shop):
+    today = utc_now().date()
     assert await home(ama, shop) == {
         "period": "today",
+        "day": None,
+        "today": str(today),
+        "month": str(today.replace(day=1)),
+        "days": [],
         "total": 0,
         "count": 0,
         "payments": [],
@@ -138,4 +158,60 @@ async def test_who_may_see_the_home_page(ama, outbox, shop, db):
 
 async def test_an_unknown_period(ama, shop):
     r = await ama.get(f"{shop}/home", params={"period": "forever"})
+    assert r.status_code == 422
+
+
+async def pay_on(ama, shop, db, amount, moment) -> str:
+    id = (await pay(ama, shop, amount)).json()["id"]
+    await later(db, 10)
+    await db.exec(
+        update(Payment)
+        .where(Payment.id == uuid.UUID(id))
+        .values(created_at=moment - timedelta(minutes=1), completed_at=moment)
+    )
+    await db.commit()
+    return id
+
+
+async def test_the_days_of_the_month(ama, shop, db):
+    """Around the turn of the month, and only what was paid"""
+    midnight = utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
+    first = midnight.replace(day=1)
+    just_before = first - timedelta(microseconds=1)
+    await pay_on(ama, shop, db, 10_00, first)
+    await pay_on(ama, shop, db, 5_00, first + timedelta(hours=23, minutes=59))
+    await pay_on(ama, shop, db, 70_00, just_before)
+    await pay(ama, shop, 90_00, phone="0244120001")
+    await later(db, 10)
+
+    this_month = await home(ama, shop)
+    assert this_month["month"] == str(first.date())
+    assert this_month["days"] == [{"day": str(first.date()), "total": 15_00}]
+
+    last_month = await home(ama, shop, "last_month")
+    assert last_month["month"] == str(just_before.date().replace(day=1))
+    assert last_month["days"] == [{"day": str(just_before.date()), "total": 70_00}]
+
+
+async def test_one_day(ama, shop, db):
+    first = utc_now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    id = await pay_on(ama, shop, db, 10_00, first)
+    before = await pay_on(ama, shop, db, 70_00, first - timedelta(microseconds=1))
+
+    body = await home(ama, shop, day=first.date())
+    assert (body["period"], body["day"]) == (None, str(first.date()))
+    assert (body["total"], body["count"]) == (10_00, 1)
+    assert [p["id"] for p in body["payments"]] == [id]
+
+    # The calendar shows the month of the chosen day
+    day = (first - timedelta(days=1)).date()
+    body = await home(ama, shop, day=day)
+    assert [p["id"] for p in body["payments"]] == [before]
+    assert body["month"] == str(day.replace(day=1))
+    assert body["days"] == [{"day": str(day), "total": 70_00}]
+
+
+@pytest.mark.parametrize("day", ["yesterday", "2026-02-30", "0001-01-01", "9999-12-31"])
+async def test_a_day_that_makes_no_sense(ama, shop, day):
+    r = await ama.get(f"{shop}/home", params={"day": day})
     assert r.status_code == 422

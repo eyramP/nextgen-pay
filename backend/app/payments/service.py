@@ -1,8 +1,8 @@
 import asyncio
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
-from sqlalchemy import and_, func, tuple_
+from sqlalchemy import Date, and_, cast, func, tuple_
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -17,7 +17,7 @@ from backend.app.ledger import service as ledger
 from backend.app.merchants.models import Merchant
 from backend.app.merchants.service import lock_merchant
 from backend.app.payments.models import FailureReason, Payment, PaymentStatus
-from backend.app.payments.periods import Period, period_range
+from backend.app.payments.periods import Period, day_range, month_range, period_range
 from backend.app.payments.providers import (
     ChargeResult,
     ChargeStatus,
@@ -294,14 +294,19 @@ async def get_public_payment(payment_id: uuid.UUID, session: AsyncSession) -> Pa
 
 
 async def home(
-    merchant_id: uuid.UUID, period: Period, session: AsyncSession
-) -> tuple[int, int, list[Payment], Payment | None]:
-    """What was paid, how many times, the latest payments and the newest paid one.
+    merchant_id: uuid.UUID, period: Period, day: date | None, session: AsyncSession
+) -> dict:
+    """Everything on the shop's first page, for a period or for one day.
 
     A payment belongs to the day it was paid, not the day it was asked for.
     """
+    now = utc_now()
     moment = func.coalesce(Payment.completed_at, Payment.created_at)
-    start, end = period_range(period, utc_now())
+    start, end = day_range(day) if day else period_range(period, now)
+    if day or period == Period.LAST_MONTH:
+        month, next_month = month_range(start.date())
+    else:
+        month, next_month = month_range(now.date())
     mine = Payment.merchant_id == merchant_id
     paid = Payment.status == PaymentStatus.PAID
     in_period = and_(mine, moment >= start, moment < end)
@@ -320,7 +325,24 @@ async def home(
     newest = await session.exec(
         select(Payment).where(mine, paid).order_by(*latest_first).limit(1)
     )
-    return int(total), count, list(payments.all()), newest.first()
+    paid_on = cast(func.timezone("UTC", moment), Date)
+    days = await session.exec(
+        select(paid_on, func.sum(Payment.amount))
+        .where(mine, paid, moment >= month, moment < next_month)
+        .group_by(paid_on)
+        .order_by(paid_on)
+    )
+    return {
+        "period": None if day else period,
+        "day": day,
+        "total": total,
+        "count": count,
+        "payments": payments.all(),
+        "newest_paid": newest.first(),
+        "today": now.date(),
+        "month": month.date(),
+        "days": [{"day": paid_day, "total": sales} for paid_day, sales in days],
+    }
 
 
 async def list_payments(
