@@ -20,7 +20,6 @@ from backend.app.payments.schema import (
     PhoneAnswer,
     Receipt,
     Shop,
-    hidden_phone,
 )
 
 router = APIRouter(tags=["checkout"])
@@ -55,6 +54,7 @@ async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
                 "id",
                 "amount",
                 "channel",
+                "customer_phone",
                 "description",
                 "status",
                 "failure_reason",
@@ -63,7 +63,6 @@ async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
             }
         ),
         shop=Shop(code=merchant.code, business_name=merchant.business_name),
-        customer_phone=hidden_phone(payment.customer_phone),
         simulated=simulated,
         simulated_phone=waiting and await simulator.is_waiting_for_phone(payment.id),
     )
@@ -98,7 +97,9 @@ async def pay_shop(
 
 @router.get("/receipts/{payment_id}")
 async def get_receipt(payment_id: uuid.UUID, session: DbSession) -> Receipt:
-    return await _receipt(await service.get_public_payment(payment_id, session), session)
+    return await _receipt(
+        await service.get_public_payment(payment_id, session), session
+    )
 
 
 @router.post(

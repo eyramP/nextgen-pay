@@ -1,5 +1,13 @@
 /** An error the API explained. Its text is written for people, so show it. */
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    /** The HTTP status, or 0 when no reply arrived */
+    readonly status = 0,
+  ) {
+    super(message);
+  }
+}
 
 const FALLBACK = "Something went wrong. Please try again.";
 const UNREACHABLE = "We can't reach the server. Check your connection.";
@@ -34,7 +42,7 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(UNREACHABLE);
   }
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(errorText(body));
+  if (!response.ok) throw new ApiError(errorText(body), response.status);
   // The connection dropped before the whole reply arrived
   if (body === null) throw new ApiError(UNREACHABLE);
   return body;
@@ -54,6 +62,26 @@ export function postFor<T>(
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(data ?? {}),
   });
+}
+
+/** For signed-in pages that stay open longer than the short access cookie lasts */
+export async function getSignedIn<T>(path: string): Promise<T> {
+  try {
+    return await get<T>(path);
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+  }
+  try {
+    await post("/auth/refresh");
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+      // A full page load, so no account details stay in memory
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/login");
+    }
+    throw e;
+  }
+  return get<T>(path);
 }
 
 /** Returns the API's message, which is written for people */

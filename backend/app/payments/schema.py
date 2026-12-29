@@ -6,6 +6,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, computed_field
 
 from backend.app.payments.models import Channel, FailureReason, PaymentStatus
+from backend.app.payments.periods import Period
 from backend.app.payments.simulator import SIMULATOR
 
 
@@ -38,6 +39,10 @@ def hidden_phone(phone: str) -> str:
     return f"0{phone[3:5]} ••• {phone[-4:]}"
 
 
+# Nobody outside gets a customer's whole number, not even the shop
+HiddenPhone = Annotated[str, AfterValidator(hidden_phone)]
+
+
 class Shop(BaseModel):
     """All that strangers may know about a merchant"""
 
@@ -52,7 +57,7 @@ class Receipt(BaseModel):
     shop: Shop
     amount: int
     channel: Channel
-    customer_phone: str
+    customer_phone: HiddenPhone
     description: str
     status: PaymentStatus
     failure_reason: FailureReason | None
@@ -72,7 +77,7 @@ class PaymentView(BaseModel):
     amount: int
     fee: int
     channel: Channel
-    customer_phone: str
+    customer_phone: HiddenPhone
     description: str
     status: PaymentStatus
     failure_reason: FailureReason | None
@@ -91,6 +96,17 @@ class PaymentPage(BaseModel):
     payments: list[PaymentView]
     # Send this as "before" to get the next page
     next: uuid.UUID | None
+
+
+class Home(BaseModel):
+    period: Period
+    # Paid payments only. Pesewas, before our fees
+    total: int
+    count: int
+    # The latest in this period, also those waiting or failed
+    payments: list[PaymentView]
+    # From any period, so the page can tell when a new one arrives
+    newest_paid: PaymentView | None
 
 
 class Balance(BaseModel):

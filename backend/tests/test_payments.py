@@ -27,12 +27,6 @@ PAID = ChargeStatus.PAID
 FAILED = ChargeStatus.FAILED
 
 
-@pytest.fixture
-async def shop(ama) -> str:
-    merchants = (await ama.get(f"{AUTH}/me")).json()["merchants"]
-    return f"/api/v1/merchants/{merchants[0]['merchant_id']}"
-
-
 async def pay(who, shop, amount=100_00, phone="024 412 0000", key=None, **more):
     return await who.post(
         f"{shop}/payments",
@@ -85,7 +79,7 @@ async def test_a_payment_from_request_to_balance(ama, shop, db):
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["status"] == "pending" and body["simulated"] is True
-    assert body["customer_phone"] == "233244120000" and body["fee"] == 14_43
+    assert body["customer_phone"] == "024 ••• 0000" and body["fee"] == 14_43
     assert await balance(ama, shop) == 0
 
     assert await later(db) == 1  # checked, but the customer has not answered yet

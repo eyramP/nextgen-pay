@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { PageTitle } from "@/components/auth-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiError, get, postFor } from "@/lib/api";
 import { NETWORKS, type Receipt } from "@/lib/checkout";
 import { cedis } from "@/lib/money";
+import { dateAndTime } from "@/lib/time";
+import { usePolling } from "@/lib/use-polling";
 
 const CHECK_EVERY_MS = 2000;
 
@@ -35,13 +37,6 @@ function explain(receipt: Receipt): string {
   return `We asked ${NETWORKS[receipt.channel]} to charge ${receipt.customer_phone}. This page updates by itself.`;
 }
 
-/** Ghana keeps UTC all year */
-const time = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
-
 export function LiveReceipt({ first }: { first: Receipt }) {
   const [receipt, setReceipt] = useState(first);
   const [error, setError] = useState("");
@@ -52,28 +47,18 @@ export function LiveReceipt({ first }: { first: Receipt }) {
   const update = (latest: Receipt) =>
     setReceipt((now) => (now.status === "pending" ? latest : now));
 
-  useEffect(() => {
-    if (status !== "pending") return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    async function check() {
+  usePolling(
+    async () => {
       try {
-        const latest = await get<Receipt>(`/receipts/${id}`);
-        if (stopped) return;
-        update(latest);
+        update(await get<Receipt>(`/receipts/${id}`));
         setError("");
       } catch {
-        if (stopped) return;
         setError("We can't check your payment right now. Still trying…");
       }
-      timer = setTimeout(check, CHECK_EVERY_MS);
-    }
-    timer = setTimeout(check, CHECK_EVERY_MS);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [id, status]);
+    },
+    CHECK_EVERY_MS,
+    status === "pending",
+  );
 
   async function answer(approve: boolean) {
     setAnswering(true);
@@ -131,7 +116,8 @@ export function LiveReceipt({ first }: { first: Receipt }) {
         </section>
       )}
 
-      {error && (
+      {/* A check that fails late says nothing about a finished payment */}
+      {error && status === "pending" && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
@@ -165,7 +151,7 @@ function Details({ receipt }: { receipt: Receipt }) {
     ["Shop", receipt.shop.business_name],
     ["For", receipt.description],
     ["With", `${NETWORKS[receipt.channel]}, ${receipt.customer_phone}`],
-    ["Date", time.format(new Date(receipt.completed_at ?? receipt.created_at))],
+    ["Date", dateAndTime(receipt.completed_at ?? receipt.created_at)],
     ["Reference", receipt.id],
   ].filter(([, value]) => value);
   return (

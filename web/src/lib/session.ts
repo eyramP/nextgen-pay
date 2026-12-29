@@ -20,15 +20,18 @@ export type Me = {
   }[];
 };
 
-/** The signed-in person, checked by the API on every request. */
-export const getMe = cache(async (): Promise<Me> => {
+/** Reads the API as the signed-in person, who it checks on every request. */
+export async function signedInGet<T>(path: string): Promise<T> {
   const token = (await cookies()).get(ACCESS_COOKIE)?.value;
   if (!token) redirect("/login");
-  const response = await fetch(`${API_URL}/api/v1/auth/me`, {
+  const response = await fetch(`${API_URL}/api/v1${path}`, {
     headers: { cookie: `${ACCESS_COOKIE}=${token}` },
     cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
   });
   if (response.status === 401 || response.status === 403) redirect("/login");
   if (!response.ok) throw new Error(`The API replied ${response.status}`);
   return response.json();
-});
+}
+
+export const getMe = cache(() => signedInGet<Me>("/auth/me"));

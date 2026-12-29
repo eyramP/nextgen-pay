@@ -17,6 +17,7 @@ from backend.app.ledger import service as ledger
 from backend.app.merchants.models import Merchant
 from backend.app.merchants.service import lock_merchant
 from backend.app.payments.models import FailureReason, Payment, PaymentStatus
+from backend.app.payments.periods import Period, period_range
 from backend.app.payments.providers import (
     ChargeResult,
     ChargeStatus,
@@ -34,6 +35,7 @@ PROVIDER_TIMEOUT_SECONDS = 10
 NOT_SENT_AFTER = timedelta(minutes=1)
 CHECK_BATCH = 50
 CHECKS_AT_ONCE = 5
+HOME_PAYMENTS = 10
 
 
 class OverLimit(Exception):
@@ -289,6 +291,36 @@ async def get_public_payment(payment_id: uuid.UUID, session: AsyncSession) -> Pa
     if payment is None:
         raise api_error(404, "Payment not found")
     return payment
+
+
+async def home(
+    merchant_id: uuid.UUID, period: Period, session: AsyncSession
+) -> tuple[int, int, list[Payment], Payment | None]:
+    """What was paid, how many times, the latest payments and the newest paid one.
+
+    A payment belongs to the day it was paid, not the day it was asked for.
+    """
+    moment = func.coalesce(Payment.completed_at, Payment.created_at)
+    start, end = period_range(period, utc_now())
+    mine = Payment.merchant_id == merchant_id
+    paid = Payment.status == PaymentStatus.PAID
+    in_period = and_(mine, moment >= start, moment < end)
+    latest_first = (moment.desc(), col(Payment.id).desc())
+
+    total, count = (
+        await session.exec(
+            select(func.coalesce(func.sum(Payment.amount), 0), func.count()).where(
+                in_period, paid
+            )
+        )
+    ).one()
+    payments = await session.exec(
+        select(Payment).where(in_period).order_by(*latest_first).limit(HOME_PAYMENTS)
+    )
+    newest = await session.exec(
+        select(Payment).where(mine, paid).order_by(*latest_first).limit(1)
+    )
+    return int(total), count, list(payments.all()), newest.first()
 
 
 async def list_payments(

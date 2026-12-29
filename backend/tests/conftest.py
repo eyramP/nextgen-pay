@@ -129,3 +129,10 @@ async def ama(outbox) -> httpx.AsyncClient:
     """A signed-in shop owner"""
     await activated(outbox, "ama@example.com")
     return await log_in(outbox, "ama@example.com")
+
+
+@pytest.fixture
+async def shop(ama) -> str:
+    """The address of Ama's shop in the API"""
+    merchants = (await ama.get(f"{AUTH}/me")).json()["merchants"]
+    return f"/api/v1/merchants/{merchants[0]['merchant_id']}"

@@ -34,6 +34,12 @@ class Payment(SQLModel, table=True):
         CheckConstraint("amount > 0", name="payment_amount"),
         CheckConstraint("fee between 0 and amount", name="payment_fee"),
         Index("ix_payment_merchant_id_created_at", "merchant_id", "created_at", "id"),
+        # When it finished, or started while it is still waiting
+        Index(
+            "ix_payment_merchant_id_moment",
+            "merchant_id",
+            text("coalesce(completed_at, created_at)"),
+        ),
         Index(
             "ix_payment_next_check_at",
             "next_check_at",

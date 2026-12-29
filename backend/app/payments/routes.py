@@ -10,8 +10,10 @@ from backend.app.merchants.deps import require_permission
 from backend.app.merchants.models import MerchantMember
 from backend.app.merchants.permissions import Permission
 from backend.app.payments import service
+from backend.app.payments.periods import Period
 from backend.app.payments.schema import (
     Balance,
+    Home,
     PaymentPage,
     PaymentRequest,
     PaymentView,
@@ -48,6 +50,25 @@ async def request_payment(
     except service.OverLimit as e:
         raise api_error(422, e.message, e.action)
     return PaymentView.model_validate(payment, from_attributes=True)
+
+
+@router.get("/home")
+async def get_home(
+    member: CanView, session: DbSession, period: Period = Period.TODAY
+) -> Home:
+    total, count, payments, newest = await service.home(
+        member.merchant_id, period, session
+    )
+    return Home.model_validate(
+        {
+            "period": period,
+            "total": total,
+            "count": count,
+            "payments": payments,
+            "newest_paid": newest,
+        },
+        from_attributes=True,
+    )
 
 
 @router.get("/payments")

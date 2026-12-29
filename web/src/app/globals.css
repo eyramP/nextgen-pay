@@ -109,3 +109,15 @@
     @apply font-heading;
   }
 }
+
+/* A payment that just arrived. Colour only, so it needs no reduced version */
+@theme {
+  --animate-just-paid: just-paid 4s ease-out;
+
+  @keyframes just-paid {
+    from,
+    40% {
+      background-color: var(--secondary);
+    }
+  }
+}
