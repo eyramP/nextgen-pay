@@ -42,12 +42,12 @@ async def get_current_user(
         from backend.app.api.services.user_auth import user_auth_service
 
         user = await user_auth_service.get_user_by_id(payload["id"], session)
-        if not user:
+        if not user or not await user_auth_service.is_session_active(payload, session):
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
+                status_code=status.HTTP_401_UNAUTHORIZED,
                 detail={
                     "status": "error",
-                    "message": "User not found",
+                    "message": "Session has ended",
                     "action": "Please login agian"
                 }
             )
@@ -55,6 +55,8 @@ async def get_current_user(
         await user_auth_service.validate_user_status(user)
         return user
 
+    except HTTPException:
+        raise
     except jwt.ExpiredSignatureError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -64,7 +66,7 @@ async def get_current_user(
                 "action": "Please login agian"
             }
         )
-    except jwt.InvalidAlgorithmError:
+    except jwt.InvalidTokenError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={

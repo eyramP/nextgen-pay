@@ -22,7 +22,7 @@ celery_app.conf.update(
     accept_content=["application/json"],
     result_backend_max_retries=10,
     task_send_sent_event=True,
-    result_extended=True,
+    result_extended=False,  # True would store OTPs and ID images in Redis
     result_backend_always_retry=True,
     result_expires=3600,
     task_time_limit=5 * 60,
@@ -40,6 +40,10 @@ celery_app.conf.update(
     worker_log_format="[%(asctime)s: %(levelname)s/%(processName)s] %(message)s",
     worker_task_log_format="[%(asctime)s: %(levelname)s/%(processName)s][%(task_name)s(%(task_id)s)] %(message)s",
 )
+
+# Task arguments hold OTPs and ID images, so keep them out of events and Flower
+celery_app.amqp.argsrepr_maxsize = 1
+celery_app.amqp.kwargsrepr_maxsize = 1
 
 celery_app.autodiscover_tasks(
     packages=["backend.app.core.tasks"],

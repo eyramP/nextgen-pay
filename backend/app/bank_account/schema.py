@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlmodel import Field, SQLModel
@@ -16,7 +17,7 @@ class BankAccountBaseSchema(SQLModel):
     account_status: AccountStatusEnum = Field(default=AccountStatusEnum.Pending)
     account_number: str | None = Field(default=None, unique=True, index=True)
     account_name: str
-    balance: float = Field(default=0.0)
+    balance: Decimal = Field(default=Decimal("0.00"), max_digits=19, decimal_places=2)
     is_primary: bool = Field(default=False)
     kyc_submitted: bool = Field(default=False)
     kyc_verified: bool = Field(default=False)
@@ -24,9 +25,12 @@ class BankAccountBaseSchema(SQLModel):
     interest_rate: float = Field(default=0.0)
 
 
-class BankAccountCreateSchema(BankAccountBaseSchema):
-    """account_number is been defaulted to none here bcause it'll be generated automatically"""
-    account_number: str | None = None
+class BankAccountCreateSchema(SQLModel):
+    """Only what a customer may choose. Balance, status, KYC and interest are set by the server."""
+    account_type: AccountTypeEnum
+    currency: AccountCurrencyEnum
+    account_name: str
+    is_primary: bool = False
 
 
 class BankAccountReadSchema(BankAccountBaseSchema):

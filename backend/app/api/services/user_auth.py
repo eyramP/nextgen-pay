@@ -2,23 +2,26 @@ import asyncio
 import jwt
 import uuid
 from fastapi import HTTPException, status
-from sqlmodel import select
+from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
-from backend.app.auth.models import User
-from backend.app.auth.schema import AccountStatusSchema, UserCreateSchema
+from backend.app.auth.models import User, UserSession
+from backend.app.auth.schema import AccountStatusSchema, RoleChoicesSchema, UserCreateSchema
 from backend.app.auth.utils import (
     generate_password_hash,
     generate_username,
     verify_passowrd,
     create_activation_token,
-    generate_otp
+    generate_otp,
+    hash_otp,
+    hash_security_answer,
+    otp_matches,
+    password_fingerprint,
 )
 from datetime import datetime, timedelta, timezone
 from backend.app.core.services.activation_email import send_activation_email
 from backend.app.core.config import settings
 from backend.app.core.logging import get_logger
 from backend.app.core.services.login_otp import send_login_otp_email
-from backend.app.core.services.account_lockout import send_account_lockout_email
 
 logger = get_logger()
 
@@ -94,11 +97,8 @@ class UserAuthService:
         user.last_failed_login = None
 
         if clear_otp:
-            user.otp = ""
+            user.otp_hash = ""
             user.otp_expiry_time = None
-
-        if user.account_status == AccountStatusSchema.LOCKED:
-            user.account_status = AccountStatusSchema.ACTIVE
 
         await session.commit()
 
@@ -147,7 +147,8 @@ class UserAuthService:
         ) -> tuple[bool, str]:
         try:
             otp = generate_otp()
-            user.otp = otp
+            user.otp_hash = hash_otp(otp, user.id, "login")
+            user.failed_login_attempts = 0
 
             user.otp_expiry_time = datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_EXPIRATION_MINUTES)
 
@@ -162,7 +163,7 @@ class UserAuthService:
                 except Exception as e:
                     logger.error(f"Failed to send otp email {attempt +1}: {e}")
                     if attempt == 2:
-                        user.otp = ""
+                        user.otp_hash = ""
                         user.otp_expiry_time = None
                         await session.commit()
                         await session.refresh(user)
@@ -175,7 +176,7 @@ class UserAuthService:
         except Exception as e:
             logger.error(f"Failed to generate and save OTP: {e}")
 
-            user.otp = ""
+            user.otp_hash = ""
             user.otp_expiry_time = None
             await session.commit()
             await session.refresh(user)
@@ -188,21 +189,20 @@ class UserAuthService:
         session: AsyncSession,
         ) -> User:
         user_data_dict = user_data.model_dump(
-            exclude={
-                "confirm_password",
-                "username",
-                "is_active",
-                "account_status",
-            }
+            exclude={"confirm_password"}
         )
 
         password = user_data_dict.pop("password")
+        security_answer = user_data_dict.pop("security_answer")
 
         new_user = User(
             username=generate_username(),
             hashed_password=generate_password_hash(password),
+            hashed_security_answer=hash_security_answer(security_answer),
             is_active=False,
             account_status=AccountStatusSchema.PENDING,
+            role=RoleChoicesSchema.CUSTOMER,
+            is_superuser=False,
             **user_data_dict
         )
 
@@ -291,53 +291,60 @@ class UserAuthService:
             raise
 
     async def verify_login_otp(
-            self, email:
-            str, otp: str,
+            self,
+            email: str,
+            otp: str,
             session: AsyncSession
         ) -> User:
+        """One message for every failure, so it never shows which emails have accounts"""
+        invalid_code = HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "status": "error",
+                "message": "Invalid or expired OTP",
+                "action": "Please check your OTP or request a new one"
+            }
+        )
         try:
-            user = await self.get_user_by_email(email, session)
-            if not user:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail={
-                        "status": "error",
-                        "message": "Invalid credentials",
-                    }
-                )
+            # Lock the row, so guesses sent at the same time are all counted
+            result = await session.exec(
+                select(User)
+                .where(User.email == email, User.is_active)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            user = result.first()
+
+            if (
+                not user
+                or not user.otp_hash
+                or user.otp_expiry_time is None
+                or user.otp_expiry_time < datetime.now(timezone.utc)
+            ):
+                raise invalid_code
+
+            if not otp_matches(otp, user.otp_hash, user.id, "login"):
+                user.failed_login_attempts += 1
+                user.last_failed_login = datetime.now(timezone.utc)
+                if user.failed_login_attempts >= settings.LOGIN_ATTEMPTS:
+                    user.otp_hash = ""
+                    user.otp_expiry_time = None
+                    logger.warning(f"OTP cancelled after too many wrong codes for user {user.id}")
+                await session.commit()
+                raise invalid_code
 
             await self.validate_user_status(user)
 
-            await self.check_user_lockout(user, session)
-
-            if not user.otp or user.otp != otp:
-                await self.increment_failed_login_attempt(user, session)
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail={
-                        "status": "error",
-                        "message": "Invalid OTP",
-                        "action": "Please check your OTP and try again "
-                    }
-                )
-
-            if user.otp_expiry_time is None or user.otp_expiry_time < datetime.now(timezone.utc):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail={
-                        "status": "error",
-                        "message": "OTP has expired",
-                        "action": "Please request a new OTP"
-                    }
-                )
-
-            await self.reset_user_state(user, session, clear_otp=False)
+            # Clears the code before the lock is released, so it works only once
+            await self.reset_user_state(user, session, clear_otp=True)
             return user
 
-        except HTTPException as http_ex:
-            raise http_ex
+        except HTTPException:
+            await session.rollback()
+            raise
         except Exception as e:
-            logger.error(f"Error during OTP verificartion {e}")
+            await session.rollback()
+            logger.error(f"Error during OTP verification {e}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail={
@@ -347,64 +354,52 @@ class UserAuthService:
                 }
             )
 
-    async def check_user_lockout(
-            self,
-            user: User,
-            session: AsyncSession
-            ) -> None:
-        if user.account_status != AccountStatusSchema.LOCKED:
-            return
-
-        if user.last_failed_login is None:
-            return
-
-        lockout_time = user.last_failed_login + timedelta(minutes=settings.LOCKOUT_DURATION_MINUTES)
-
-        current_time = datetime.now(timezone.utc)
-        if current_time >= lockout_time:
-            await self.reset_user_state(user, session, clear_otp=False)
-            logger.info(f"Lockout period ended for user {user.email}")
-            return
-
-        remaining_minutes = int((lockout_time - current_time).total_seconds() / 60)
-        logger.warning(f"Attempted login to locked account by: {user.email}")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={
-                "status": "error",
-                "message": "Your account is temporarily locked",
-                "action": f"Please try again after {remaining_minutes}",
-                "lockout_remaining_minutes": remaining_minutes
-            }
+    async def start_session(self, user_id: uuid.UUID, session: AsyncSession) -> uuid.UUID:
+        user_session = UserSession(
+            user_id=user_id,
+            expires_at=datetime.now(timezone.utc)
+            + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRATION_DAYS),
         )
-
-    async def increment_failed_login_attempt(
-            self,
-            user: User,
-            session: AsyncSession
-            ) -> None:
-        user.failed_login_attempts += 1
-
-        current_time = datetime.now(timezone.utc)
-        user.last_failed_login = current_time
-
-        if user.failed_login_attempts >= settings.LOGIN_ATTEMPTS:
-            user.account_status = AccountStatusSchema.LOCKED
-
-            try:
-                await send_account_lockout_email(user.email, current_time)
-                logger.info(f"Account lockout notificaiton send to {user.email}")
-
-            except Exception as e:
-                logger.error(
-                    f"Failed to send account lockout email to: {user.email}: {e}"
-                )
-
-            logger.warning(
-                f"User {user.email} has been locked out dur to too many failed login attempts"
-                )
+        session.add(user_session)
         await session.commit()
-        await session.refresh(user)
+        return user_session.id
+
+    async def is_session_active(self, payload: dict, session: AsyncSession) -> bool:
+        """Tokens from before sessions existed have no sid, so they are refused"""
+        if not payload.get("sid"):
+            return False
+        result = await session.exec(
+            select(UserSession.id).where(
+                UserSession.id == uuid.UUID(payload["sid"]),
+                UserSession.user_id == uuid.UUID(payload["id"]),
+                col(UserSession.revoked_at).is_(None),
+                UserSession.expires_at > datetime.now(timezone.utc),
+            )
+        )
+        return result.first() is not None
+
+    async def end_session(self, token: str, session: AsyncSession) -> None:
+        """Accepts expired tokens too, since the session can outlive the access token"""
+        try:
+            payload = jwt.decode(
+                token,
+                settings.SIGNING_KEY,
+                algorithms=[settings.JWT_ALGORITHM],
+                options={"verify_exp": False},
+            )
+        except jwt.InvalidTokenError:
+            return
+        if not payload.get("sid"):
+            return
+        await session.exec(
+            update(UserSession)
+            .where(
+                col(UserSession.id) == uuid.UUID(payload["sid"]),
+                col(UserSession.revoked_at).is_(None),
+            )
+            .values(revoked_at=datetime.now(timezone.utc))
+        )
+        await session.commit()
 
     async def reset_password(
             self,
@@ -422,19 +417,30 @@ class UserAuthService:
                 raise ValueError("Invalid reset token")
 
             user_id = uuid.UUID(payload["id"])
-            user = await self.get_user_by_id(user_id, session, include_inactive=True)
+            # Lock the row, so the same link used twice at once works only once
+            result = await session.exec(
+                select(User).where(User.id == user_id).with_for_update()
+            )
+            user = result.first()
 
-            if not user:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail={
-                        "status": "error",
-                        "message": "User not found"
-                    }
-                )
+            if not user or payload.get("pwd") != password_fingerprint(user.hashed_password):
+                raise ValueError("Password reset link is invalid or already used")
+
             user.hashed_password = generate_password_hash(new_password)
-            await self.reset_user_state(user, session, clear_otp=True, log_action=True)
+            user.failed_login_attempts = 0
+            user.last_failed_login = None
+            user.otp_hash = ""
+            user.otp_expiry_time = None
 
+            # Sign out every device
+            await session.exec(
+                update(UserSession)
+                .where(
+                    col(UserSession.user_id) == user_id,
+                    col(UserSession.revoked_at).is_(None),
+                )
+                .values(revoked_at=datetime.now(timezone.utc))
+            )
             await session.commit()
             await session.refresh(user)
             logger.info(f"Password reset successful for user {user.email}")

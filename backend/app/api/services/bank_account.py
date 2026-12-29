@@ -37,7 +37,8 @@ async def create_bank_account(
     session: AsyncSession
 ) -> BankAccount:
     try:
-        statement = select(User).where(User.id == user_id)
+        # Lock the user row, so two requests at once can't go over the account limit
+        statement = select(User).where(User.id == user_id).with_for_update()
         result = await session.exec(statement)
         user = result.first()
 
@@ -100,7 +101,7 @@ async def create_bank_account(
             """
         account_number = generate_account_number(account_data.currency)
         new_account = BankAccount(
-            **account_data.model_dump(exclude={"account_number"}),
+            **account_data.model_dump(),
             user_id=user_id,
             account_number=account_number
         )
@@ -127,7 +128,7 @@ async def create_bank_account(
     except Exception as e:
         """We roll back the sesion so the account is not created if something"""
         await session.rollback()
-        logger.error(f"Failed to created bank account for user: {user.email}: {e}")
+        logger.error(f"Failed to create bank account for user: {user_id}: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={
@@ -173,12 +174,12 @@ async def actiavte_bank_account(
         Check if the account is activated already and send a 400 bad request to the user
         Notifyig himm/her that the account already activated
         """
-        if account.account_status == AccountStatusEnum.Active:
+        if account.account_status != AccountStatusEnum.Pending:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={
                     "status": "error",
-                    "message": "Bank account activated already"
+                    "message": f"Only pending accounts can be activated. This account is {account.account_status.value}"
                 }
             )
 

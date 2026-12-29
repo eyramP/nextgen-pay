@@ -163,7 +163,7 @@ async def update_next_of_kin(
         session.add(next_of_kin)
         await session.commit()
         await session.refresh(next_of_kin)
-        logger.info(f"Updated next of kin: {next_of_kin} for user: {user_id}")
+        logger.info(f"Updated next of kin: {next_of_kin.id} for user: {user_id}")
 
         return next_of_kin
     except HTTPException as http_ex:

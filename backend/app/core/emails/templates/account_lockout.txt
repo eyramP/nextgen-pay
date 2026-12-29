@@ -5,20 +5,20 @@
 {% block content %}
 Hello,
 
-For your security, your user account has been temporarily locked due to multiple failed login attempts.
+For your security, we have paused sign-in to your account from one location, after several failed login attempts there.
 
-Your account will be automatically unlocked after {{ lockout_duration }} minutes.
+Sign-in from that location will work again after {{ lockout_duration }} minutes. You can still sign in from anywhere else.
 
 If you did not attempt to login to your account, we recommend:
 
 
-  1. Change your password immediately when your account unlocks.
+  1. Change your password immediately.
   2. Contact our support team if you believe your account has been compromised
   3. Check your email for any suspicious activity.
 
 
-Time of lockout: {{ lockout_time }}
-Account will unlock at: {{ unlock_time }}
+Time of last attempt: {{ lockout_time }}
+Sign-in resumes at: {{ unlock_time }}
 
 If you need immediate assistance, please contact our support team.
 

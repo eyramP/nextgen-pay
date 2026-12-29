@@ -20,6 +20,7 @@ engine = create_async_engine(
     max_overflow=10,
     pool_timeout=30,
     pool_recycle=1800,
+    hide_parameters=True,  # keeps personal data out of error logs
 )
 
 async_session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)

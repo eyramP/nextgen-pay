@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.api.services.user_auth import user_auth_service
@@ -7,6 +7,7 @@ from backend.app.auth.utils import create_activation_token
 from backend.app.core.config import settings
 from backend.app.core.db import get_session
 from backend.app.core.logging import get_logger
+from backend.app.core.rate_limit import limit_auth
 from backend.app.core.services.activation_email import send_activation_email
 
 logger = get_logger()
@@ -73,33 +74,19 @@ async def activate_user(
 @router.post("/resend-activation-link", status_code=status.HTTP_200_OK)
 async def resend_activation_link(
     email_data: EmailRequestSchema,
+    request: Request,
     session: AsyncSession = Depends(get_session),
 ):
+    await limit_auth(request, "activation", email_data.email)
     try:
         user = await user_auth_service.get_user_by_email(
             email_data.email, session, include_inactive=True
         )
 
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail={
-                    "status": "error",
-                    "message": "If an account exists with this email, please check your inbox for the activation link",
-                },
-            )
-        if user.is_active or user.account_status == AccountStatusSchema.ACTIVE:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={
-                    "status": "error",
-                    "message": "User account already activated",
-                    "action": "Please login to your account",
-                },
-            )
-
-        activation_token = create_activation_token(user.id)
-        await send_activation_email(user.email, activation_token)
+        # The same reply whether or not the account exists or is already active
+        if user and user.account_status == AccountStatusSchema.PENDING:
+            activation_token = create_activation_token(user.id)
+            await send_activation_email(user.email, activation_token)
 
         return {
             "message": "If an account exists with this email, please check your inbox for the activation link"

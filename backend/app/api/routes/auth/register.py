@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, Request, status, Depends
 from sqlmodel.ext.asyncio.session import AsyncSession
 from backend.app.core.db import get_session
 from backend.app.core.logging import get_logger
+from backend.app.core.rate_limit import limit_auth
 from backend.app.auth.schema import UserCreateSchema, UserReadSchema
 from backend.app.api.services.user_auth import user_auth_service
 
@@ -16,8 +17,11 @@ router = APIRouter(prefix="/auth")
     status_code=status.HTTP_201_CREATED,
 )
 async def register_user(
-    user_data: UserCreateSchema, session: AsyncSession = Depends(get_session)
+    user_data: UserCreateSchema,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
 ):
+    await limit_auth(request, "register")
     try:
         if await user_auth_service.check_user_email_exists(user_data.email, session):
             raise HTTPException(

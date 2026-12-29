@@ -1,5 +1,5 @@
 import secrets
-from decimal import ROUND_HALF_UP
+from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP
 from typing import Tuple
 from decimal import Decimal
 
@@ -137,16 +137,26 @@ def calculate_conversion(
     exchange_rate = get_exchange_rate(from_currency, to_currency)
 
     """NB: quantize is used to round a decimal to a fix number of decimal places
-        ROUND_HALF_UP: rounds the number that is a the third decimal up and add it 1 to the second decimal place one
+        The fee rounds up and the payout rounds down, so converting
+        back and forth can never create money
     """
     conversion_fee = (amount * CONVERSION_FEE_RATE).quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
+        Decimal("0.01"), rounding=ROUND_UP
     )
 
     amount_after_fee = amount - conversion_fee
 
     converted_amount = (amount_after_fee * exchange_rate).quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
+        Decimal("0.01"), rounding=ROUND_DOWN
     )
+
+    if converted_amount <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "status": "error",
+                "message": "Amount is too small to convert"
+            }
+        )
 
     return converted_amount, exchange_rate, conversion_fee

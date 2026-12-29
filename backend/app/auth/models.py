@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
-from sqlmodel import Field, Column, Relationship
+from sqlmodel import Field, Column, Relationship, SQLModel
 from pydantic import computed_field
 from sqlalchemy.dialects import postgresql as pg
 from sqlalchemy import text, func
@@ -23,13 +23,15 @@ class User(BaseUserSchema, table=True):
         default_factory=uuid.uuid4
     )
     hashed_password: str
+    hashed_security_answer: str = Field(max_length=255)
     failed_login_attempts: int = Field(default=0, sa_column=Column(pg.SMALLINT))
     last_failed_login: datetime | None = Field(
         default=None,
         sa_column=Column(pg.TIMESTAMP(timezone=True)
                          )
         )
-    otp: str = Field(max_length=6, default="")
+    """Only a hash of the code is stored"""
+    otp_hash: str = Field(max_length=64, default="")
     otp_expiry_time: datetime | None = Field(
         default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
     )
@@ -91,3 +93,22 @@ class User(BaseUserSchema, table=True):
 
     def has_role(self, role: RoleChoicesSchema) -> bool:
         return self.role.value == role.value
+
+
+class UserSession(SQLModel, table=True):
+    """One signed-in device. Tokens stop working once the session is revoked."""
+    id: uuid.UUID = Field(
+        sa_column=Column(pg.UUID(as_uuid=True), primary_key=True),
+        default_factory=uuid.uuid4,
+    )
+    user_id: uuid.UUID = Field(foreign_key="user.id", index=True, ondelete="CASCADE")
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),
+    )
+    expires_at: datetime = Field(
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
+    )
+    revoked_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=True)
+    )

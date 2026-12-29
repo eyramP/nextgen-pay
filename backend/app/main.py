@@ -10,6 +10,7 @@ from backend.app.core.config import settings
 from backend.app.core.db import engine, init_db
 from backend.app.core.health import ServiceStatus, health_checker
 from backend.app.core.logging import get_logger
+from backend.app.core.rate_limit import redis_client
 
 logger = get_logger()
 
@@ -65,6 +66,7 @@ async def lifespan(app: FastAPI):
         raise
     finally:
         logger.info("Shutting down")
+        await redis_client.aclose()
         await engine.dispose()
         await health_checker.cleanup()
 

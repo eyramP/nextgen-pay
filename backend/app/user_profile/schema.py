@@ -5,7 +5,8 @@ from sqlmodel import SQLModel, Field
 from datetime import date
 from pydantic_extra_types.country import CountryShortName
 from pydantic_extra_types.phone_numbers import PhoneNumber
-from pydantic import field_validator
+from pydantic import field_serializer, field_validator
+from backend.app.core.utils.private_image import image_link
 from backend.app.user_profile.utils import validate_id_dates
 from backend.app.auth.schema import RoleChoicesSchema
 from backend.app.user_profile.enums import (
@@ -45,6 +46,10 @@ class ProfileBaseSchema(SQLModel):
     profile_photo_url: str | None = Field(default=None)
     id_photo_url: str | None = Field(default=None)
     signature_photo_url: str | None = Field(default=None)
+
+    @field_serializer("id_photo_url", "signature_photo_url")
+    def sign_private_photos(self, value: str | None) -> str | None:
+        return image_link(value)
 
 class ProfileCreateSchema(ProfileBaseSchema):
     @field_validator("id_expiry_date")

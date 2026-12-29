@@ -44,7 +44,7 @@ class BankAccount(BankAccountBaseSchema, table=True):
             ),
     )
 
-    user_id: uuid.UUID = Field(foreign_key="user.id", unique=True, ondelete="CASCADE")
+    user_id: uuid.UUID = Field(foreign_key="user.id", index=True, ondelete="CASCADE")
     user: "User" = Relationship(back_populates="bank_accounts")
 
     sent_transactions: list["Transaction"] = Relationship(

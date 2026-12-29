@@ -5,18 +5,18 @@ from backend.app.core.emails.base import EmailTemplate
 class AccountLockoutEmail(EmailTemplate):
     template_name = "account_lockout.html"
     template_name_plain = "account_lockout.txt"
-    subject = "Account Security Alert - Temporarily Locked"
+    subject = "Account Security Alert - Failed Sign-in Attempts"
 
 
 async def send_account_lockout_email(email: str, lockout_time: datetime) -> None:
-    unlock_time = lockout_time + timedelta(milliseconds=settings.LOCKOUT_DURATION_MINUTES)
+    unlock_time = lockout_time + timedelta(minutes=settings.LOCKOUT_DURATION_MINUTES)
 
     context = {
         "lockout_duration": settings.LOCKOUT_DURATION_MINUTES,
         "lockout_time": lockout_time.strftime("%Y-%m-%d %H:%M:%S UTC"),
         "unlock_time": unlock_time.strftime("%Y-%m-%d %H:%M:%S UTC"),
         "site_name": settings.SITE_NAME,
-        "support_email": settings.SITE_NAME
+        "support_email": settings.SUPPORT_EMAIL
     }
 
     await AccountLockoutEmail.send_email(email_to=email, context=context)

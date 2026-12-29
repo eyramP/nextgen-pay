@@ -9,6 +9,7 @@ from backend.app.core.celery_app import celery_app
 from backend.app.api.routes.auth.deps import CurrentUser
 from backend.app.core.logging import get_logger
 from backend.app.core.utils.image import validate_image
+from backend.app.core.utils.private_image import image_link
 from backend.app.core.db import get_session
 
 router = APIRouter(prefix="/profile")
@@ -62,13 +63,17 @@ async def get_upload_status(
         if task.ready():
             if task.successful():
                 result = task.get()
-                logger.debug(f"Task result: {result}")
-
                 if not isinstance(result, dict):
                     raise ValueError(f"Unexpected result type: {type(result)}")
 
                 if not result.get("url") or not result.get("image_type"):
                     raise ValueError(f"Missing required fields in task result")
+
+                if result.get("user_id") != str(current_user.id):
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail={"status": "error", "message": "Upload not found"}
+                    )
 
                 await update_profile_image_url(
                     user_id=current_user.id,
@@ -79,7 +84,7 @@ async def get_upload_status(
 
                 return {
                     "status": "Completed",
-                    "image_url": result["url"],
+                    "image_url": image_link(result["url"]),
                     "thumbnail_url": result.get("thumbnail_url"),
                     "image_type": result["image_type"],
                 }
@@ -89,6 +94,8 @@ async def get_upload_status(
                 return {"status": "Failed", "error": error}
 
         return {"status": "pending", "task_id": task_id}
+    except HTTPException:
+        raise
     except ValueError as ve:
         logger.error(f"Validation error in upload status: {ve}")
         raise HTTPException(

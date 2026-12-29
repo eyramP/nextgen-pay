@@ -66,19 +66,19 @@ async def refresh_access_token(
                 }
             )
         user = await user_auth_service.get_user_by_id(payload["id"], session)
-        if not user:
-            logger.warning(f"User not found for ID: {payload['id']}")
+        if not user or not await user_auth_service.is_session_active(payload, session):
+            logger.warning(f"No active session for user: {payload['id']}")
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail={
                     "status": "error",
-                    "message": "User not found",
+                    "message": "Session has ended",
                     "action": "Please login again"
                 }
             )
 
         await user_auth_service.validate_user_status(user)
-        new_access_token = create_jwt_token(user.id)
+        new_access_token = create_jwt_token(user.id, payload["sid"])
         set_auth_cookies(response, new_access_token)
         logger.info(f"Sucessfully refreshed access token for user {user.email}")
 

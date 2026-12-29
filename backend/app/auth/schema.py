@@ -47,12 +47,19 @@ class BaseUserSchema(SQLModel):
     is_active: bool = False
     is_superuser: bool = False
     security_question: SecurityQuestionSchema = Field(max_length=30)
-    security_answer: str = Field(max_length=30)
     account_status: AccountStatusSchema = Field(default=AccountStatusSchema.INACTIVE)
     role: RoleChoicesSchema = Field(RoleChoicesSchema.CUSTOMER)
 
 
-class UserCreateSchema(BaseUserSchema):
+class UserCreateSchema(SQLModel):
+    """Only what a customer may choose. Role and status are set by the server."""
+    email: EmailStr = Field(max_length=255)
+    first_name: str = Field(max_length=30)
+    middle_name: str | None = Field(max_length=30, default=None)
+    last_name: str = Field(max_length=30)
+    id_no: int = Field(gt=0)
+    security_question: SecurityQuestionSchema
+    security_answer: str = Field(max_length=30)
     password: str = Field(min_length=8, max_length=40)
     confirm_password: str = Field(min_length=8, max_length=40)
 

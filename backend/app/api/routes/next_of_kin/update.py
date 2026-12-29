@@ -33,7 +33,7 @@ async def update_next_of_kin_route(
             session=session
         )
 
-        logger.info(f"User {current_user.email} update next of kin: {next_of_kin}")
+        logger.info(f"User {current_user.email} update next of kin: {next_of_kin.id}")
         return NextOfKinReadSchema.model_validate(next_of_kin)
 
     except HTTPException as http_ex:

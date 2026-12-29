@@ -12,13 +12,13 @@ class PasswordResetEmail(EmailTemplate):
 async def send_password_reset_email(
     email: str,
     user_id: uuid.UUID,
+    hashed_password: str,
 ) -> None:
-    reset_token = create_password_reset_token(user_id)
+    reset_token = create_password_reset_token(user_id, hashed_password)
 
     reset_url = (
-        f"{settings.API_BASE_URL}",
-        f"{settings.API_V1_STR}/auth/reset-password/{reset_token}"
-        )
+        f"{settings.API_BASE_URL}{settings.API_V1_STR}/auth/reset-password/{reset_token}"
+    )
 
     context = {
         "reset_url": reset_url,

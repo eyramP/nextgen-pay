@@ -28,7 +28,7 @@ async def create_next_of_kin_route(
             user_id=current_user.id, next_of_kin_data=next_of_kin_data, session=session
         )
         logger.info(
-            f"User {current_user.email} created an new next of kin: {next_of_kin.full_name}"
+            f"User {current_user.email} created an new next of kin: {next_of_kin.id}"
         )
         return next_of_kin
     except HTTPException as http_ex:

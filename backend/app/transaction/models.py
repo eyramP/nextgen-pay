@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func, text
+from sqlalchemy import UniqueConstraint, func, text
 from sqlalchemy.dialects import postgresql as pg
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Column, Field, Relationship, SQLModel
@@ -87,6 +87,10 @@ class Transaction(TransactionBaseSchema, table=True):
 
 
 class IdempotencyKey(SQLModel, table=True):
+    __table_args__ = (
+        UniqueConstraint("user_id", "endpoint", "key", name="uq_idempotency_user_endpoint_key"),
+    )
+
     id: uuid.UUID = Field(
         sa_column=Column(
             pg.UUID(as_uuid=True),
@@ -94,7 +98,7 @@ class IdempotencyKey(SQLModel, table=True):
         ),
         default_factory=uuid.uuid4,
     )
-    key: str = Field(index=True, unique=True)
+    key: str
     user_id: uuid.UUID = Field(foreign_key="user.id")
     endpoint: str
     response_code: int

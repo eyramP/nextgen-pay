@@ -50,14 +50,14 @@ class TransactionUpdateSchema(TransactionBaseSchema):
 class DepositRequestSchema(SQLModel):
     account_id: UUID
 
-    amount: Decimal = Field(ge=0, decimal_places=2)
+    amount: Decimal = Field(gt=0, max_digits=19, decimal_places=2)
 
     description: str = Field(max_length=250)
 
 class TransferRequestSchema(SQLModel):
     sender_account_id: UUID
     receiver_account_number: str = Field(min_length=16, max_length=16)
-    amount: Decimal = Field(ge=0, decimal_places=2)
+    amount: Decimal = Field(gt=0, max_digits=19, decimal_places=2)
     security_answer: str = Field(max_length=30)
     description: str = Field(max_length=20)
 

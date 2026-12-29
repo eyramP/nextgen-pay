@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.api.services.user_auth import user_auth_service
@@ -8,6 +8,7 @@ from backend.app.auth.schema import (
 )
 from backend.app.core.db import get_session
 from backend.app.core.logging import get_logger
+from backend.app.core.rate_limit import limit_auth
 from backend.app.core.services.password_reset import send_password_reset_email
 
 logger = get_logger()
@@ -17,15 +18,20 @@ router = APIRouter(prefix="/auth")
 
 @router.post("/request-password-reset", status_code=status.HTTP_200_OK)
 async def request_password_reset(
-    reset_data: PasswordResetRequestSchema, session: AsyncSession = Depends(get_session)
+    reset_data: PasswordResetRequestSchema,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
 ) -> dict:
+    await limit_auth(request, "password-reset", reset_data.email)
     try:
         user = await user_auth_service.get_user_by_email(
             reset_data.email, session, include_inactive=True
         )
 
         if user:
-            await send_password_reset_email(user.email, user.id)
+            await send_password_reset_email(
+                user.email, user.id, user.hashed_password
+            )
 
         return {
             "message": "If an account exists with this email, "

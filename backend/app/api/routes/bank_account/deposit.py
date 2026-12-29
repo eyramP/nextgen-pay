@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.api.routes.auth.deps import CurrentUser
@@ -18,6 +18,7 @@ router = APIRouter(prefix="/bank-account")
 async def create_deposit(
     deposit_data: DepositRequestSchema,
     current_user: CurrentUser,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=16, max_length=255),
     session: AsyncSession = Depends(get_session)
 ) -> dict:
     if not current_user.role == RoleChoicesSchema.TELLER:
@@ -30,11 +31,12 @@ async def create_deposit(
         )
 
     try:
-        transaction, account, account_owner = await(process_deposit(
+        transaction, account, account_owner, is_retry = await(process_deposit(
             amount=deposit_data.amount,
             account_id=deposit_data.account_id,
             teller_id=current_user.id,
             description=deposit_data.description,
+            idempotency_key=idempotency_key,
             session=session
         ))
 
@@ -47,25 +49,26 @@ async def create_deposit(
                 }
             )
 
-        try:
-            currency_value = account.currency.value if hasattr(account.currency, 'value') else account.currency
-            formatted_amount = f"{transaction.amount:,.2f}"
-            formated_balance = f"{transaction.balance_after:,.2f}"
-            await send_deposit_alert(
-                email=account_owner.email,
-                full_name=account_owner.full_name,
-                action=TransactionTypeEnum.Deposit.value,
-                amount=formatted_amount,
-                account_name=account.account_name,
-                account_number=account.account_number,
-                currency=currency_value,
-                description=transaction.description,
-                transaction_date=transaction.completed_at or transaction.created_at,
-                reference=transaction.reference,
-                balance=formated_balance
-            )
-        except Exception as email_error:
-            logger.error(f"Failed to send transaction alert: {email_error}")
+        if not is_retry:
+            try:
+                currency_value = account.currency.value if hasattr(account.currency, 'value') else account.currency
+                formatted_amount = f"{transaction.amount:,.2f}"
+                formated_balance = f"{transaction.balance_after:,.2f}"
+                await send_deposit_alert(
+                    email=account_owner.email,
+                    full_name=account_owner.full_name,
+                    action=TransactionTypeEnum.Deposit.value,
+                    amount=formatted_amount,
+                    account_name=account.account_name,
+                    account_number=account.account_number,
+                    currency=currency_value,
+                    description=transaction.description,
+                    transaction_date=transaction.completed_at or transaction.created_at,
+                    reference=transaction.reference,
+                    balance=formated_balance
+                )
+            except Exception as email_error:
+                logger.error(f"Failed to send transaction alert: {email_error}")
 
         return {
                 "status": "success",

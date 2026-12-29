@@ -7,8 +7,12 @@ import cloudinary.uploader
 from backend.app.core.celery_app import celery_app
 from backend.app.core.config import settings
 from backend.app.core.logging import get_logger
+from backend.app.core.utils.private_image import private_reference
+from backend.app.user_profile.enums import ImageTypeEnum
 
 logger = get_logger()
+
+PRIVATE_IMAGES = {ImageTypeEnum.ID_PHOTO.value, ImageTypeEnum.SIGNATURE_PHOTO.value}
 
 
 class UploadResponse(TypedDict):
@@ -16,6 +20,7 @@ class UploadResponse(TypedDict):
     image_type: str
     public_id: str
     thumbnail_url: str | None
+    user_id: str
 
 
 @celery_app.task(
@@ -47,8 +52,11 @@ def upload_profile_image_task(
             logger.error(error_msg)
             raise ValueError(error_msg)
 
+        is_private = image_type in PRIVATE_IMAGES
+
         upload_options = {
             "resource_type": "image",
+            "type": "authenticated" if is_private else "upload",
             "folder": f"{settings.CLOUDINARY_CLOUD_NAME}/profiles/{user_id}",
             "public_id": f"{image_type}_{uuid.uuid4()}",
             "overwrite": True,
@@ -69,22 +77,25 @@ def upload_profile_image_task(
             **upload_options,
         )
 
-        logger.debug(f"Cloudinary upload result: {result}")
-
         if not result.get("secure_url"):
             raise Exception(
                 "Upload successful but secure URL not received from Cloudinary"
             )
 
         response: UploadResponse = {
-            "url": result["secure_url"],
+            "url": (
+                private_reference(result["public_id"], result["format"])
+                if is_private
+                else result["secure_url"]
+            ),
             "image_type": image_type,
             "public_id": result["public_id"],
             "thumbnail_url": (
                 result.get("eager", [{}])[1].get("secure_url")
-                if len(result.get("eager", [])) > 1
+                if not is_private and len(result.get("eager", [])) > 1
                 else None
             ),
+            "user_id": user_id,
         }
 
         for key in ["url", "image_type", "public_id"]:
@@ -92,10 +103,7 @@ def upload_profile_image_task(
                 raise Exception(f"Required field {key} missiong in upload response")
 
         logger.info(
-            f"Successfully uploaded {image_type} image for user {user_id}."
-            f"URL: {response['url']}, "
-            f"Thumbnail: {response.get('thumbnail_url', 'No thumbnail')}, "
-            f"Public ID: {response['public_id']}"
+            f"Successfully uploaded {image_type} image for user {user_id}"
         )
         return response
     except ValueError as e:

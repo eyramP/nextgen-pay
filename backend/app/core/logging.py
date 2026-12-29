@@ -31,7 +31,7 @@ logger.add(
     retention="30 days",
     compression="zip",
     backtrace=True,
-    diagnose=True
+    diagnose=settings.ENVIRONMENT == "local"  # prints variable values
 )
 
 

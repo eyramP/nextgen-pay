@@ -1,0 +1,85 @@
+import hashlib
+
+from fastapi import HTTPException, Request, status
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+
+from backend.app.core.config import settings
+from backend.app.core.logging import get_logger
+
+logger = get_logger()
+
+redis_client = Redis(
+    host=settings.REDIS_HOST,
+    port=settings.REDIS_PORT,
+    db=settings.REDIS_DB,
+    socket_timeout=2,
+    socket_connect_timeout=2,
+)
+
+
+def _key(action: str, *parts: str) -> str:
+    # Hashed, so emails are not readable in Redis
+    digest = hashlib.sha256("|".join(parts).lower().encode()).hexdigest()
+    return f"rate:{action}:{digest}"
+
+
+async def _hit(key: str, limit: int, window_seconds: int) -> int:
+    """Count one attempt and refuse it when it is over the limit."""
+    try:
+        async with redis_client.pipeline(transaction=True) as pipe:
+            pipe.incr(key)
+            pipe.expire(key, window_seconds, nx=True)
+            pipe.ttl(key)
+            count, _, ttl = await pipe.execute()
+    except RedisError as e:
+        # Refuse rather than allow unlimited guesses
+        logger.error(f"Rate limit check failed: {type(e).__name__}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"status": "error", "message": "Please try again shortly"},
+        )
+
+    if count > limit:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "status": "error",
+                "message": "Too many attempts",
+                "action": "Please wait and try again",
+            },
+            headers={"Retry-After": str(max(ttl, 1))},
+        )
+    return count
+
+
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+async def limit_auth(request: Request, action: str, email: str | None = None) -> int:
+    """Limit attempts per address, and per address and email.
+
+    The email limit includes the address, so a stranger cannot lock the owner out.
+    It treats known and unknown emails the same. Returns the attempts for this email.
+    """
+    ip = client_ip(request)
+    await _hit(
+        _key("ip", ip),
+        settings.AUTH_ATTEMPTS_PER_IP,
+        settings.AUTH_IP_WINDOW_MINUTES * 60,
+    )
+    if email is None:
+        return 0
+    return await _hit(
+        _key(action, ip, email),
+        settings.LOGIN_ATTEMPTS,
+        settings.LOCKOUT_DURATION_MINUTES * 60,
+    )
+
+
+async def clear_auth_limit(request: Request, action: str, email: str) -> None:
+    try:
+        await redis_client.delete(_key(action, client_ip(request), email))
+    except RedisError as e:
+        logger.error(f"Could not clear rate limit: {type(e).__name__}")

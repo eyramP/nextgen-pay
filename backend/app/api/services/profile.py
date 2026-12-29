@@ -46,7 +46,10 @@ async def create_user_profile(
                     "message": "Profle already exists for this user"
                 }
             )
-        profile_data_dict = profile_data.model_dump()
+        # Photo links come only from our own uploads, never from the request
+        profile_data_dict = profile_data.model_dump(
+            exclude={"profile_photo_url", "id_photo_url", "signature_photo_url"}
+        )
         profile = Profile(user_id=user_id, **profile_data_dict)
         session.add(profile)
 

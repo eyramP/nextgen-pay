@@ -1,4 +1,7 @@
+import hashlib
+import hmac
 import random
+import secrets
 import string
 import uuid
 import jwt
@@ -12,8 +15,15 @@ from fastapi import Response
 _ph = PasswordHasher()
 
 def generate_otp(length: int = 6) -> str:
-    otp = "".join(random.choices(string.digits, k=length))
-    return otp
+    return "".join(secrets.choice(string.digits) for _ in range(length))
+
+def hash_otp(otp: str, user_id: uuid.UUID, purpose: str) -> str:
+    """The purpose is part of the hash, so a login code cannot approve a transfer"""
+    message = f"{purpose}:{user_id}:{otp}".encode()
+    return hmac.new(settings.SIGNING_KEY.encode(), message, hashlib.sha256).hexdigest()
+
+def otp_matches(otp: str, otp_hash: str, user_id: uuid.UUID, purpose: str) -> bool:
+    return hmac.compare_digest(hash_otp(otp, user_id, purpose), otp_hash)
 
 def generate_password_hash(password: str) -> str:
     return _ph.hash(password)
@@ -23,6 +33,15 @@ def verify_passowrd(password: str, hashed_password) -> bool:
         return _ph.verify(hashed_password, password)
     except VerifyMismatchError:
         return False
+
+# Checked when an email is unknown, so the reply takes as long as for a known one
+UNKNOWN_USER_HASH = _ph.hash(secrets.token_hex(16))
+
+def hash_security_answer(answer: str) -> str:
+    return _ph.hash(answer.strip().casefold())
+
+def verify_security_answer(answer: str, hashed_answer: str) -> bool:
+    return verify_passowrd(answer.strip().casefold(), hashed_answer)
 
 def generate_username() -> str:
     bank_name = settings.SITE_NAME
@@ -48,7 +67,11 @@ def create_activation_token(id: uuid.UUID) -> str:
         algorithm=settings.JWT_ALGORITHM,
     )
 
-def create_jwt_token(id: uuid.UUID, type: str = settings.COOKIE_ACCESS_NAME) -> str:
+def create_jwt_token(
+        id: uuid.UUID,
+        session_id: uuid.UUID,
+        type: str = settings.COOKIE_ACCESS_NAME
+) -> str:
     if type == settings.COOKIE_ACCESS_NAME:
         expire_delta = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRATION_MINUTES)
     else:
@@ -56,6 +79,7 @@ def create_jwt_token(id: uuid.UUID, type: str = settings.COOKIE_ACCESS_NAME) -> 
 
     payload = {
         "id": str(id),
+        "sid": str(session_id),
         "type": type,
         "exp": datetime.now(timezone.utc) + expire_delta,
         "iat": datetime.now(timezone.utc)
@@ -121,10 +145,15 @@ def delete_auth_cookies(response: Response) -> None:
     response.delete_cookie(settings.COOKIE_REFRESH_NAME)
     response.delete_cookie(settings.COOKIE_LOGGED_IN_NAME)
 
-def create_password_reset_token(id: uuid.UUID) -> str:
+def password_fingerprint(hashed_password: str) -> str:
+    """Changes with the password, so a reset link works only once"""
+    return hashlib.sha256(hashed_password.encode()).hexdigest()
+
+def create_password_reset_token(id: uuid.UUID, hashed_password: str) -> str:
     payload = {
         "id": str(id),
         "type": "password_reset",
+        "pwd": password_fingerprint(hashed_password),
         "exp": datetime.now(timezone.utc) + timedelta(minutes=settings.PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES),
         "iat": datetime.now(timezone.utc),
     }
