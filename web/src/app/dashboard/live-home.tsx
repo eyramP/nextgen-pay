@@ -205,7 +205,7 @@ export function LiveHome({
             options={PERIODS}
             chosen={view}
             onChoose={choose}
-            className="grid grid-cols-4 sm:flex"
+            className="grid grid-cols-3 sm:flex"
           />
 
           <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg bg-card p-5 text-card-foreground">

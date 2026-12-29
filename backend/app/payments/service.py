@@ -352,10 +352,7 @@ async def home(
     """
     now = utc_now()
     start, end = view_range(period, day, now)
-    if day or period == Period.LAST_MONTH:
-        month, next_month = month_range(start.date())
-    else:
-        month, next_month = month_range(now.date())
+    month, next_month = month_range(day or now.date())
     mine = Payment.merchant_id == merchant_id
     paid = Payment.status == PaymentStatus.PAID
     in_period = and_(mine, MOMENT >= start, MOMENT < end)

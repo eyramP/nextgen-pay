@@ -25,8 +25,9 @@ export type Payment = Pick<
 export const PERIODS = {
   today: "Today",
   last_7_days: "Last 7 days",
-  this_month: "This month",
-  last_month: "Last month",
+  last_30_days: "Last 30 days",
+  last_90_days: "Last 90 days",
+  last_12_months: "Last 12 months",
 };
 
 export type Period = keyof typeof PERIODS;

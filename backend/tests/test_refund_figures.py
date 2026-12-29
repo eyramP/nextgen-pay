@@ -115,7 +115,7 @@ async def test_home_tells_why_a_refund_failed(ama, shop, db):
     assert failed["failure_reason"] == "account"
     assert failed["customer_phone"] == "024 ••• 0000"
     # Whatever period is on screen
-    assert (await home(ama, shop, "last_month"))["failed_refunds"] == [failed]
+    assert (await home(ama, shop, "last_12_months"))["failed_refunds"] == [failed]
 
     # Until it was tried again
     await refund(ama, shop, id, 30_00)

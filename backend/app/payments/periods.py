@@ -4,9 +4,20 @@ from enum import Enum
 
 class Period(str, Enum):
     TODAY = "today"
-    LAST_7_DAYS = "last_7_days"  # today and the six days before
-    THIS_MONTH = "this_month"
-    LAST_MONTH = "last_month"
+    LAST_7_DAYS = "last_7_days"
+    LAST_30_DAYS = "last_30_days"
+    LAST_90_DAYS = "last_90_days"
+    LAST_12_MONTHS = "last_12_months"
+
+
+# Today is one of them
+DAYS = {
+    Period.TODAY: 1,
+    Period.LAST_7_DAYS: 7,
+    Period.LAST_30_DAYS: 30,
+    Period.LAST_90_DAYS: 90,
+    Period.LAST_12_MONTHS: 365,
+}
 
 
 # From the start up to, but not including, the end
@@ -30,14 +41,8 @@ def month_range(day: date) -> Range:
 
 
 def period_range(period: Period, now: datetime) -> Range:
-    today = now.date()
-    if period == Period.TODAY:
-        return day_range(today)
-    if period == Period.LAST_7_DAYS:
-        return _midnight(today - timedelta(days=6)), day_range(today)[1]
-    if period == Period.THIS_MONTH:
-        return month_range(today)
-    return month_range(today.replace(day=1) - timedelta(days=1))
+    _, end = day_range(now.date())
+    return end - timedelta(days=DAYS[period]), end
 
 
 def view_range(period: Period, day: date | None, now: datetime) -> Range:

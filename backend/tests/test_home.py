@@ -22,9 +22,9 @@ def utc(*parts: int) -> datetime:
         (utc(2026, 3, 1, 0, 0), "today", utc(2026, 3, 1), utc(2026, 3, 2)),
         (utc(2026, 2, 28, 23, 59, 59), "today", utc(2026, 2, 28), utc(2026, 3, 1)),
         (utc(2026, 3, 3, 9), "last_7_days", utc(2026, 2, 25), utc(2026, 3, 4)),
-        (utc(2026, 12, 31, 23), "this_month", utc(2026, 12, 1), utc(2027, 1, 1)),
-        (utc(2027, 1, 1), "last_month", utc(2026, 12, 1), utc(2027, 1, 1)),
-        (utc(2028, 3, 31), "last_month", utc(2028, 2, 1), utc(2028, 3, 1)),
+        (utc(2026, 12, 29, 23), "last_30_days", utc(2026, 11, 30), utc(2026, 12, 30)),
+        (utc(2026, 12, 29), "last_90_days", utc(2026, 10, 1), utc(2026, 12, 30)),
+        (utc(2026, 12, 29), "last_12_months", utc(2025, 12, 30), utc(2026, 12, 30)),
     ],
 )
 def test_where_periods_start_and_end(now, period, start, end):
@@ -191,9 +191,13 @@ async def test_the_days_of_the_month(ama, shop, db):
     assert this_month["month"] == str(first.date())
     assert this_month["days"] == [{"day": str(first.date()), "total": 15_00}]
 
-    last_month = await home(ama, shop, "last_month")
-    assert last_month["month"] == str(just_before.date().replace(day=1))
-    assert last_month["days"] == [{"day": str(just_before.date()), "total": 70_00}]
+    # Longer periods add up more, but the calendar stays on this month
+    longer = await home(ama, shop, "last_90_days")
+    assert longer["total"] == 85_00
+    assert (longer["month"], longer["days"]) == (
+        this_month["month"],
+        this_month["days"],
+    )
 
 
 async def test_one_day(ama, shop, db):
@@ -227,15 +231,24 @@ async def ids(who, shop, **params) -> list[str]:
 
 
 async def test_the_list_and_home_agree_on_a_period(ama, shop, db):
-    first = utc_now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    # Asked for in last month, but paid in this one
+    midnight = utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
+    first = midnight - timedelta(days=29)
+    # Asked for before the 30 days, but paid in them
     late = await pay_on(ama, shop, db, 10_00, first)
     before = await pay_on(ama, shop, db, 70_00, first - timedelta(microseconds=1))
+    older = await pay_on(ama, shop, db, 20_00, midnight - timedelta(days=364))
+    oldest = await pay_on(ama, shop, db, 30_00, midnight - timedelta(days=365))
     waiting = (await pay(ama, shop, 5_00)).json()["id"]
 
-    assert set(await ids(ama, shop)) == {waiting, late, before}
-    assert await ids(ama, shop, period="this_month") == [waiting, late]
-    assert await ids(ama, shop, period="last_month") == [before]
+    last_30 = {waiting, late}
+    for period, expected in {
+        "last_30_days": last_30,
+        "last_90_days": last_30 | {before},
+        "last_12_months": last_30 | {before, older},
+        None: last_30 | {before, older, oldest},
+    }.items():
+        params = {"period": period} if period else {}
+        assert set(await ids(ama, shop, **params)) == expected
     for period in Period:
         shown = (await home(ama, shop, period.value))["payments"]
         assert set(await ids(ama, shop, period=period.value)) == {
@@ -251,8 +264,8 @@ async def test_the_list_by_status(ama, shop, db):
     assert await ids(ama, shop, status="paid") == [paid]
     assert await ids(ama, shop, status="failed") == [failed]
     assert await ids(ama, shop, status="pending") == [waiting]
-    assert await ids(ama, shop, status="paid", period="last_month") == []
-    for wrong in ({"status": "lost"}, {"period": "yesterday"}):
+    assert await ids(ama, shop, status="paid", period="last_30_days") == [paid]
+    for wrong in ({"status": "lost"}, {"period": "last_month"}):
         r = await ama.get(f"{shop}/payments", params=wrong)
         assert r.status_code == 422
 
