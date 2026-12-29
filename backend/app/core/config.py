@@ -91,6 +91,11 @@ class Settings(BaseSettings):
     SMALLEST_PAYOUT: int = 10_00
     # Larger payouts wait until one of our staff has checked them
     CHECK_PAYOUTS_ABOVE: int = 20_000_00
+    # In a new shop's first days this share of each payment is held for a while, in case
+    # customers want their money back
+    HOLD_PERCENT: int = 10
+    HOLD_NEW_SHOP_DAYS: int = 30
+    HOLD_DAYS: int = 7
     # How long a link to a private document works
     PRIVATE_IMAGE_LINK_MINUTES: int = 5
 

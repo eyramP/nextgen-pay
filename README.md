@@ -70,6 +70,9 @@ at once. Payouts are simulated too. The end of the account number decides what h
 | `0009` | No such account, so it can't be added |
 | anything else | Arrives after a few seconds |
 
+In a new shop's first 30 days, 10% of each payment is held for 7 days, so the first payouts are smaller
+than the sales. **Payouts** shows how much is held and until when.
+
 Payouts of more than GHS 20,000 wait for a check, which our staff can't do yet. To try it with less, set
 `CHECK_PAYOUTS_ABOVE` to a lower amount in pesewas in `.envs/.env.local`.
 

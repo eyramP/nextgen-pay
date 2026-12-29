@@ -18,9 +18,12 @@ export const WHY_FAILED: Record<PayoutFailure, string> = {
 export type Payout = {
   id: string;
   amount: number;
-  /** What customers paid. amount = sales - fees + left_over */
+  /** What customers paid. amount = sales - fees - held_back + released + left_over */
   sales: number;
   fees: number;
+  /** Part of these payments that waits, and what waited from earlier ones */
+  held_back: number;
+  released: number;
   left_over: number;
   status: "waiting" | "sending" | "paid" | "failed";
   failure_reason: PayoutFailure | null;
@@ -37,6 +40,16 @@ export type PayoutPage = {
   next: string | null;
 };
 
+/** What is held for a new shop, and why */
+export type Hold = {
+  amount: number;
+  /** The first payday each part can go out on */
+  releases: { day: string; amount: number }[];
+  percent: number;
+  days: number;
+  new_shop_days: number;
+};
+
 export type NextPayout = {
   day: string;
   amount: number;
@@ -45,6 +58,7 @@ export type NextPayout = {
   account: "none" | "ready" | "stopped";
   /** The latest payout, if it failed */
   failed: { amount: number; reason: PayoutFailure } | null;
+  hold: Hold;
   /** The total of payouts that wait for a check */
   waiting: number;
 };

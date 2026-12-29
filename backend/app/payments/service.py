@@ -1,8 +1,19 @@
 import asyncio
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from typing import NamedTuple
 
-from sqlalchemy import Date, ScalarSelect, and_, cast, func, tuple_
+from sqlalchemy import (
+    ColumnElement,
+    Date,
+    ScalarSelect,
+    and_,
+    case,
+    cast,
+    func,
+    or_,
+    tuple_,
+)
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -148,6 +159,7 @@ async def apply_result(
             payment.status = PaymentStatus.PAID
             payment.failure_reason = None
             payment.completed_at = utc_now()
+            await _hold_for_new_shop(payment, session)
             await ledger.record(
                 f"payment:{payment.id}",
                 {
@@ -174,6 +186,26 @@ async def apply_result(
 
     await session.commit()
     return payment
+
+
+async def _hold_for_new_shop(payment: Payment, session: AsyncSession) -> None:
+    """In the days after its first paid payment, which can be this one"""
+    first_paid_at = (
+        await session.exec(
+            select(Payment.completed_at)
+            .where(
+                Payment.merchant_id == payment.merchant_id,
+                Payment.status == PaymentStatus.PAID,
+            )
+            .order_by(MOMENT)
+            .limit(1)
+        )
+    ).one()
+    new_until = first_paid_at + timedelta(days=settings.HOLD_NEW_SHOP_DAYS)
+    if payment.completed_at < new_until:
+        payment.held = (payment.amount - payment.fee) * settings.HOLD_PERCENT // 100
+    if payment.held:
+        payment.held_until = payment.completed_at + timedelta(days=settings.HOLD_DAYS)
 
 
 async def _report_paid_twice(payment: Payment, session: AsyncSession) -> None:
@@ -356,24 +388,76 @@ async def list_payments(
     return page, page[-1].id if len(found) > limit else None
 
 
-def not_paid_out(
-    merchant_id: uuid.UUID, since: datetime | None = None
+def not_for_payout(
+    merchant_id: uuid.UUID, due: datetime, since: datetime | None = None
 ) -> ScalarSelect[int]:
-    """The shop's share of paid payments that no payout covers yet"""
-    query = select(func.coalesce(func.sum(Payment.amount - Payment.fee), 0)).where(
-        Payment.merchant_id == merchant_id,
-        Payment.status == PaymentStatus.PAID,
-        col(Payment.payout_id).is_(None),
-    )
+    """The part of the balance that a payout at this moment leaves for later.
+
+    That is the shop's share of payments no payout covers yet, or only of those since
+    a moment, and what is still held of the others.
+    """
+    newer = col(Payment.payout_id).is_(None)
     if since:
-        query = query.where(col(Payment.completed_at) >= since)
-    return query.scalar_subquery()
+        newer = and_(newer, col(Payment.completed_at) >= since)
+    left = case((newer, Payment.amount - Payment.fee), else_=Payment.held)
+    return (
+        select(func.coalesce(func.sum(left), 0))
+        .where(
+            Payment.merchant_id == merchant_id,
+            Payment.status == PaymentStatus.PAID,
+            or_(newer, _still_held(due)),
+        )
+        .scalar_subquery()
+    )
+
+
+def _still_held(due: datetime) -> ColumnElement[bool]:
+    return and_(
+        Payment.held > 0,
+        col(Payment.released_payout_id).is_(None),
+        col(Payment.held_until) > due,
+    )
+
+
+async def held_until_mornings(
+    merchant_id: uuid.UUID, due: datetime, session: AsyncSession
+) -> list[tuple[date, int]]:
+    """What is still held then, by the first day whose payout hour is not too early"""
+    # Just before the payout hour is the same day, just after it is the next
+    morning = (
+        cast(
+            func.timezone("UTC", col(Payment.held_until))
+            - timedelta(hours=settings.PAYOUT_HOUR, microseconds=1),
+            Date,
+        )
+        + 1
+    )
+    rows = await session.exec(
+        select(morning, func.sum(Payment.held))
+        .where(Payment.merchant_id == merchant_id, _still_held(due))
+        .group_by(morning)
+        .order_by(morning)
+    )
+    return [(day, int(amount)) for day, amount in rows]
+
+
+class Covered(NamedTuple):
+    """Totals of what a payout covers, in pesewas"""
+
+    sales: int  # what customers paid
+    fees: int
+    held_back: int  # of these payments, for later
+    released: int  # held back by earlier payouts
 
 
 async def add_to_payout(
-    merchant_id: uuid.UUID, payout_id: uuid.UUID, until: datetime, session: AsyncSession
-) -> tuple[int, int]:
-    """Mark what a payout covers. Returns the total customers paid, and our fees."""
+    merchant_id: uuid.UUID,
+    payout_id: uuid.UUID,
+    until: datetime,
+    due: datetime,
+    session: AsyncSession,
+) -> Covered:
+    """Mark the payments a payout covers, and the holds that are over when it goes out"""
     await session.exec(
         update(Payment)
         .where(
@@ -385,11 +469,31 @@ async def add_to_payout(
         .values(payout_id=payout_id)
         .execution_options(synchronize_session=False)
     )
+    await session.exec(
+        update(Payment)
+        .where(
+            col(Payment.merchant_id) == merchant_id,
+            col(Payment.payout_id).is_not(None),
+            Payment.held > 0,
+            col(Payment.released_payout_id).is_(None),
+            col(Payment.held_until) <= due,
+        )
+        .values(released_payout_id=payout_id)
+        .execution_options(synchronize_session=False)
+    )
+    covered = Payment.payout_id == payout_id
     sums = await session.exec(
         select(
-            func.coalesce(func.sum(Payment.amount), 0),
-            func.coalesce(func.sum(Payment.fee), 0),
-        ).where(Payment.payout_id == payout_id)
+            func.sum(Payment.amount).filter(covered),
+            func.sum(Payment.fee).filter(covered),
+            func.sum(Payment.held).filter(
+                covered, col(Payment.released_payout_id).is_(None)
+            ),
+            # Not the ones this payout never held back
+            func.sum(Payment.held).filter(Payment.payout_id != payout_id),
+        ).where(
+            Payment.merchant_id == merchant_id,
+            or_(covered, Payment.released_payout_id == payout_id),
+        )
     )
-    sales, fees = sums.one()
-    return int(sales), int(fees)
+    return Covered(*(int(total or 0) for total in sums.one()))

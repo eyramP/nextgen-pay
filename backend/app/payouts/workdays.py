@@ -12,9 +12,14 @@ SATURDAY = 5
 
 async def first_workday(day: date, session: AsyncSession) -> date:
     """This day if it is a working day, or else the next one"""
-    holidays = set(
-        await session.exec(select(Holiday.day).where(col(Holiday.day) >= day))
-    )
+    return workday(day, await holidays_since(day, session))
+
+
+async def holidays_since(day: date, session: AsyncSession) -> set[date]:
+    return set(await session.exec(select(Holiday.day).where(col(Holiday.day) >= day)))
+
+
+def workday(day: date, holidays: set[date]) -> date:
     while day.weekday() >= SATURDAY or day in holidays:
         day += timedelta(days=1)
     return day

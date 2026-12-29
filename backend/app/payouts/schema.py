@@ -59,10 +59,12 @@ class PayoutAccountPage(BaseModel):
 
 class PayoutView(BaseModel):
     id: uuid.UUID
-    # Pesewas: amount = sales - fees + left_over
+    # Pesewas: amount = sales - fees - held_back + released + left_over
     amount: int
     sales: int
     fees: int
+    held_back: int
+    released: int
     left_over: int
     status: PayoutStatus
     failure_reason: PayoutFailure | None
@@ -97,6 +99,22 @@ class FailedPayout(BaseModel):
     reason: PayoutFailure
 
 
+class Release(BaseModel):
+    day: date
+    amount: int
+
+
+class Hold(BaseModel):
+    """What is held for a new shop, and why"""
+
+    amount: int
+    # The first payday each part can go out on
+    releases: list[Release]
+    percent: int
+    days: int
+    new_shop_days: int
+
+
 class NextPayout(BaseModel):
     """What comes next, and what is in the way"""
 
@@ -108,5 +126,6 @@ class NextPayout(BaseModel):
     account: Literal["none", "ready", "stopped"]
     # The latest payout, if it failed. Its money is in the amount again
     failed: FailedPayout | None
+    hold: Hold
     # Pesewas in payouts that wait for a check
     waiting: int

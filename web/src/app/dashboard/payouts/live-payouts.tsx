@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { ApiError, getSignedIn, postSignedIn } from "@/lib/api";
 import { cedis } from "@/lib/money";
-import type { NextPayout, PayoutPage } from "@/lib/payouts";
+import type { Hold, NextPayout, PayoutPage } from "@/lib/payouts";
 import { weekdayAndDate } from "@/lib/time";
 import { usePolling } from "@/lib/use-polling";
 
@@ -123,7 +123,6 @@ export function LivePayouts({
       <PayoutProblems payout={upcoming} isOwner={useAgainPath !== null}>
         {useAgainPath && (
           <div>
-            {" "}
             <Button
               className="h-11 px-4"
               disabled={starting}
@@ -140,6 +139,7 @@ export function LivePayouts({
         )}
       </PayoutProblems>
       <Upcoming payout={upcoming} heading={heading} />
+      {upcoming.hold.amount > 0 && <Held hold={upcoming.hold} />}
       {children}
       {error && (
         <div role="alert" className="flex flex-wrap items-center gap-3">
@@ -206,6 +206,33 @@ function Upcoming({
                 ? "Nothing yet. What customers pay you today goes out on the next working day."
                 : `Payouts start at ${cedis(smallest)}. Less than that waits and is added to the next one.`}
       </p>
+    </div>
+  );
+}
+
+function Held({
+  hold: { amount, releases, percent, days, new_shop_days },
+}: {
+  hold: Hold;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <h3 className="text-xl font-bold">{cedis(amount)} is held for now</h3>
+        <p>
+          In a new shop&apos;s first {new_shop_days} days we hold {percent}% of
+          each payment for {days} days, in case a customer wants their money
+          back. It&apos;s still yours.
+        </p>
+      </div>
+      <dl className="divide-y border-y">
+        {releases.map(({ day, amount }) => (
+          <div key={day} className="flex justify-between gap-4 px-2 py-2">
+            <dt>Goes out from {weekdayAndDate(day)}</dt>
+            <dd className="shrink-0 font-medium">{cedis(amount)}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

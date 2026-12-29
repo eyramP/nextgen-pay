@@ -83,6 +83,10 @@ class Payment(SQLModel, table=True):
             "(channel in ('MTN', 'TELECEL', 'AT')) = (customer_phone is not null)",
             name="payment_customer",
         ),
+        CheckConstraint("held between 0 and amount - fee", name="payment_held"),
+        CheckConstraint(
+            "(held > 0) = (held_until is not null)", name="payment_held_until"
+        ),
         CheckConstraint("card_last4 ~ '^[0-9]{4}$'", name="payment_card_last4"),
         Index("ix_payment_merchant_id_created_at", "merchant_id", "created_at", "id"),
         # When it finished, or started while it is still waiting
@@ -112,6 +116,16 @@ class Payment(SQLModel, table=True):
             "completed_at",
             postgresql_where=text("status = 'PAID' and payout_id is null"),
         ),
+        Index(
+            "ix_payment_released_payout_id",
+            "released_payout_id",
+            postgresql_where=text("released_payout_id is not null"),
+        ),
+        Index(
+            "ix_payment_held",
+            "merchant_id",
+            postgresql_where=text("held > 0 and released_payout_id is null"),
+        ),
         # Not for paid ones too: money that did arrive twice must still be saved
         Index(
             "payment_one_attempt_at_a_time",
@@ -131,6 +145,18 @@ class Payment(SQLModel, table=True):
     request_id: uuid.UUID | None = Field(default=None, foreign_key="amountrequest.id")
     # The first payout after it was paid. Set before that payout itself is saved
     payout_id: uuid.UUID | None = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("payout.id", deferrable=True, initially="DEFERRED")
+        ),
+    )
+    # The part of the shop's share that waits, and until when. Fixed when it is paid
+    held: int = Field(default=0, sa_type=BigInteger)
+    held_until: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
+    # The payout that no longer left it out
+    released_payout_id: uuid.UUID | None = Field(
         default=None,
         sa_column=Column(
             ForeignKey("payout.id", deferrable=True, initially="DEFERRED")

@@ -75,6 +75,12 @@ class Email:
 
 
 @pytest.fixture(autouse=True)
+def no_hold(monkeypatch):
+    """Nothing is held for new shops, except in test_holds.py"""
+    monkeypatch.setattr(settings, "HOLD_PERCENT", 0)
+
+
+@pytest.fixture(autouse=True)
 def outbox(monkeypatch) -> list[Email]:
     """Emails the app tried to send"""
     sent: list[Email] = []

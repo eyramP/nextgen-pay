@@ -33,9 +33,14 @@ from backend.app.payouts.providers import (
     ProviderUnavailable,
     get_provider,
 )
-from backend.app.payouts.schema import FailedPayout, NextPayout
+from backend.app.payouts.schema import FailedPayout, Hold, NextPayout, Release
 from backend.app.payouts.service import get_account
-from backend.app.payouts.workdays import first_workday, knows_holidays_of
+from backend.app.payouts.workdays import (
+    first_workday,
+    holidays_since,
+    knows_holidays_of,
+    workday,
+)
 
 logger = get_logger()
 
@@ -61,7 +66,9 @@ async def pay_if_due() -> int:
             return 0
         if await first_workday(today, session) != today:
             return 0
-        started, all_done = await _pay_shops(today, day_range(today)[0])
+        started, all_done = await _pay_shops(
+            today, day_range(today)[0], _payout_time(today)
+        )
         if all_done:
             session.add(Payday(day=today))
             if today.month == 12 and not await knows_holidays_of(
@@ -79,12 +86,30 @@ async def pay_now() -> list[Payout]:
     """For demos: as if the next payout morning had come. Returns the payouts."""
     if settings.ENVIRONMENT == "production":
         raise RuntimeError("Not in production")
-    started, _ = await _pay_shops(None, utc_now())
+    async with async_session() as session:
+        day = await _next_payday(session)
+    started, _ = await _pay_shops(None, utc_now(), _payout_time(day))
     return started
 
 
-async def _pay_shops(payday: date | None, until: datetime) -> tuple[list[Payout], bool]:
-    """Returns the payouts it started, and whether every shop had its turn"""
+def _payout_time(day: date) -> datetime:
+    return day_range(day)[0] + timedelta(hours=settings.PAYOUT_HOUR)
+
+
+async def _next_payday(session: AsyncSession) -> date:
+    today = utc_now().date()
+    day = await first_workday(today, session)
+    if day == today and await session.get(Payday, today):
+        day = await first_workday(today + timedelta(days=1), session)
+    return day
+
+
+async def _pay_shops(
+    payday: date | None, until: datetime, due: datetime
+) -> tuple[list[Payout], bool]:
+    """Covers payments until a moment, and releases holds that are over when it is due.
+
+    Returns the payouts it started, and whether every shop had its turn"""
     async with async_session() as session:
         shops = (
             await session.exec(
@@ -99,7 +124,7 @@ async def _pay_shops(payday: date | None, until: datetime) -> tuple[list[Payout]
     async def pay(merchant_id: uuid.UUID) -> bool:
         async with slots:
             try:
-                started = await _start(merchant_id, payday, until)
+                started = await _start(merchant_id, payday, until, due)
                 if started:
                     payout, account = started
                     payouts.append(payout)
@@ -117,7 +142,7 @@ async def _pay_shops(payday: date | None, until: datetime) -> tuple[list[Payout]
 
 
 async def _start(
-    merchant_id: uuid.UUID, payday: date | None, until: datetime
+    merchant_id: uuid.UUID, payday: date | None, until: datetime, due: datetime
 ) -> tuple[Payout, PayoutAccount] | None:
     """Take what is ready out of the balance, if it is enough, and save the payout"""
     async with async_session() as session:
@@ -143,17 +168,18 @@ async def _start(
             return None
 
         id = uuid.uuid4()
-        sales, fees = await payments.add_to_payout(merchant_id, id, until, session)
-        # The rest of the balance is newer payments, which are left for next time.
+        covered = await payments.add_to_payout(merchant_id, id, until, due, session)
+        # The rest of the balance is newer payments and what is held.
         # Read together, so one that is paid at this moment is in both or in neither
-        balance, newer = (
+        balance, for_later = (
             await session.exec(
                 select(
-                    ledger.balance_of(merchant_id), payments.not_paid_out(merchant_id)
+                    ledger.balance_of(merchant_id),
+                    payments.not_for_payout(merchant_id, due),
                 )
             )
         ).one()
-        amount = int(balance) - int(newer)
+        amount = int(balance) - int(for_later)
         if amount < settings.SMALLEST_PAYOUT:
             return None  # nothing is saved, so its payments wait too
 
@@ -166,9 +192,9 @@ async def _start(
             account_id=account.id,
             payday=payday,
             amount=amount,
-            sales=sales,
-            fees=fees,
-            left_over=amount - (sales - fees),
+            **covered._asdict(),
+            left_over=amount
+            - (covered.sales - covered.fees - covered.held_back + covered.released),
             status=PayoutStatus.WAITING
             if amount > settings.CHECK_PAYOUTS_ABOVE
             else PayoutStatus.SENDING,
@@ -317,15 +343,13 @@ async def check_sent_payouts() -> int:
 
 async def next_payout(merchant_id: uuid.UUID, session: AsyncSession) -> NextPayout:
     """The next payday, and what would go out if no more money came in"""
-    today = utc_now().date()
-    day = await first_workday(today, session)
-    if day == today and await session.get(Payday, today):
-        day = await first_workday(today + timedelta(days=1), session)
-    balance, newer = (
+    day = await _next_payday(session)
+    due = _payout_time(day)
+    balance, for_later = (
         await session.exec(
             select(
                 ledger.balance_of(merchant_id),
-                payments.not_paid_out(merchant_id, since=day_range(day)[0]),
+                payments.not_for_payout(merchant_id, due, since=day_range(day)[0]),
             )
         )
     ).one()
@@ -346,13 +370,31 @@ async def next_payout(merchant_id: uuid.UUID, session: AsyncSession) -> NextPayo
     state = "stopped" if account and account.stopped_at else "ready"
     return NextPayout(
         day=day,
-        amount=int(balance) - int(newer),
+        amount=int(balance) - int(for_later),
         smallest=settings.SMALLEST_PAYOUT,
         account=state if account else "none",
         failed=FailedPayout(amount=latest.amount, reason=latest.failure_reason)
         if latest and latest.failure_reason
         else None,
+        hold=await _hold(merchant_id, due, session),
         waiting=int(waiting.one()),
+    )
+
+
+async def _hold(merchant_id: uuid.UUID, due: datetime, session: AsyncSession) -> Hold:
+    holidays = await holidays_since(due.date(), session)
+    releases: dict[date, int] = {}
+    for morning, amount in await payments.held_until_mornings(
+        merchant_id, due, session
+    ):
+        day = workday(morning, holidays)
+        releases[day] = releases.get(day, 0) + amount
+    return Hold(
+        amount=sum(releases.values()),
+        releases=[Release(day=day, amount=part) for day, part in releases.items()],
+        percent=settings.HOLD_PERCENT,
+        days=settings.HOLD_DAYS,
+        new_shop_days=settings.HOLD_NEW_SHOP_DAYS,
     )
 
 

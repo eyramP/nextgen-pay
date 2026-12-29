@@ -21,7 +21,7 @@ const STATUSES = {
 
 /** One payout in a list. Pressing it shows how it was made up, and its payments. */
 export function PayoutRow({ payout, path }: { payout: Payout; path: string }) {
-  const { status, sales, fees, left_over } = payout;
+  const { status, sales, fees, held_back, released, left_over } = payout;
   const rows = [
     [
       "Why it failed",
@@ -35,6 +35,8 @@ export function PayoutRow({ payout, path }: { payout: Payout; path: string }) {
     ],
     ["Customers paid", cedis(sales)],
     ["Our fees", cedis(-fees)],
+    ["Held back", held_back > 0 && cedis(-held_back)],
+    ["Released from earlier", released > 0 && cedis(released)],
     ["Left over from before", left_over !== 0 && cedis(left_over)],
     ["Payout", cedis(payout.amount)],
     [
