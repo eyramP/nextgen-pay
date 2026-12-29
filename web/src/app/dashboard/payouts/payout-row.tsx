@@ -7,6 +7,7 @@ import { ApiError, getSignedIn } from "@/lib/api";
 import { cedis } from "@/lib/money";
 import type { PaymentPage } from "@/lib/payments";
 import { WHY_FAILED, type Payout } from "@/lib/payouts";
+import type { Shop } from "@/lib/refunds";
 import { dateAndTime } from "@/lib/time";
 
 import { PaymentRow } from "../payment-row";
@@ -20,7 +21,15 @@ const STATUSES = {
 };
 
 /** One payout in a list. Pressing it shows how it was made up, and its payments. */
-export function PayoutRow({ payout, path }: { payout: Payout; path: string }) {
+export function PayoutRow({
+  payout,
+  path,
+  shop,
+}: {
+  payout: Payout;
+  path: string;
+  shop: Shop;
+}) {
   const { status, sales, fees, held_back, released, left_over } = payout;
   const rows = [
     [
@@ -37,7 +46,7 @@ export function PayoutRow({ payout, path }: { payout: Payout; path: string }) {
     ["Our fees", cedis(-fees)],
     ["Held back", held_back > 0 && cedis(-held_back)],
     ["Released from earlier", released > 0 && cedis(released)],
-    ["Left over from before", left_over !== 0 && cedis(left_over)],
+    ["From before, less refunds", left_over !== 0 && cedis(left_over)],
     ["Payout", cedis(payout.amount)],
     [
       status === "waiting" ? "Goes to" : "Sent to",
@@ -61,12 +70,14 @@ export function PayoutRow({ payout, path }: { payout: Payout; path: string }) {
       failed={status === "failed"}
     >
       <DetailRows rows={rows} />
-      {sales > 0 && <Payments path={`${path}/${payout.id}/payments`} />}
+      {sales > 0 && (
+        <Payments path={`${path}/${payout.id}/payments`} shop={shop} />
+      )}
     </Row>
   );
 }
 
-function Payments({ path }: { path: string }) {
+function Payments({ path, shop }: { path: string; shop: Shop }) {
   const [list, setList] = useState<PaymentPage>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -98,7 +109,7 @@ function Payments({ path }: { path: string }) {
           <h4 className="font-bold">Payments in this payout</h4>
           <ul className="divide-y">
             {list.payments.map((payment) => (
-              <PaymentRow key={payment.id} payment={payment} />
+              <PaymentRow key={payment.id} payment={payment} shop={shop} />
             ))}
           </ul>
         </>

@@ -36,6 +36,15 @@ async def get_user_by_email(email: str, session: AsyncSession) -> User | None:
     return (await session.exec(select(User).where(User.email == email))).first()
 
 
+async def full_names(
+    ids: set[uuid.UUID], session: AsyncSession
+) -> dict[uuid.UUID, str]:
+    rows = await session.exec(
+        select(User.id, User.first_name, User.last_name).where(col(User.id).in_(ids))
+    )
+    return {id: f"{first} {last}" for id, first, last in rows}
+
+
 def check_can_sign_in(user: User) -> None:
     if user.status == AccountStatus.PENDING:
         raise api_error(

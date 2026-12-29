@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useState, type ComponentProps } from "react";
+import { useCallback, useState } from "react";
 
 import { AuthForm, Field } from "@/components/auth-form";
 import { Choice } from "@/components/choice";
@@ -11,22 +11,9 @@ import { ApiError, postSignedIn } from "@/lib/api";
 import { NETWORKS } from "@/lib/checkout";
 import type { PayoutAccount, PayoutAccountPage } from "@/lib/payouts";
 
+import { StepTitle } from "../step-title";
+
 const BANK = "bank";
-
-// One function for every render, or it would take the focus back while someone types
-const focus = (heading: HTMLHeadingElement | null) => heading?.focus();
-
-/** The step before it is gone, and the focus with it, so this takes it */
-export function StepTitle(props: ComponentProps<"h3">) {
-  return (
-    <h3
-      ref={focus}
-      tabIndex={-1}
-      className="text-xl font-bold outline-none"
-      {...props}
-    />
-  );
-}
 
 /** Three steps: the number, whose it is, and the emailed code */
 export function AddAccount({

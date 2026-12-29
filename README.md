@@ -70,6 +70,18 @@ at once. Payouts are simulated too. The end of the account number decides what h
 | `0009` | No such account, so it can't be added |
 | anything else | Arrives after a few seconds |
 
+An owner or admin refunds a paid payment from its details. The pesewas of a refund decide what happens:
+
+| Refund ends in | What happens |
+|---|---|
+| `.91` | The wallet or card can't receive it, and the money goes back to the shop |
+| `.92` | Something goes wrong at the company, and the money goes back too |
+| `.94` | Arrives after a minute |
+| `.95` | The company's reply is lost, but the money arrives |
+| `.96` | Never reaches the company, goes back after about a minute |
+| `.97` | No clear answer, so it stays on its way |
+| anything else | Arrives after a few seconds |
+
 In a new shop's first 30 days, 10% of each payment is held for 7 days, so the first payouts are smaller
 than the sales. **Payouts** shows how much is held and until when.
 

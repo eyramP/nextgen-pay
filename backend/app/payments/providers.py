@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from enum import Enum
 from typing import Protocol
 
-from backend.app.payments.models import Channel, FailureReason
+from backend.app.payments.models import Channel, FailureReason, RefundFailure
 
 # Something the provider still does not know after this long never reached it.
 # Must be well over the time we wait for an answer
@@ -50,6 +50,20 @@ class ChargeResult:
     card: Card | None = None
 
 
+class RefundState(str, Enum):
+    PENDING = "pending"
+    REFUNDED = "refunded"
+    FAILED = "failed"
+    UNKNOWN = "unknown"  # the provider has never heard of this refund
+
+
+@dataclass(frozen=True)
+class RefundResult:
+    state: RefundState
+    amount: int = 0
+    reason: RefundFailure | None = None
+
+
 class PaymentProvider(Protocol):
     async def charge(
         self, reference: uuid.UUID, amount: int, channel: Channel, phone: str | None
@@ -61,6 +75,17 @@ class PaymentProvider(Protocol):
 
     async def check(self, reference: uuid.UUID) -> ChargeResult:
         """Where the payment stands now"""
+
+    async def refund(
+        self, reference: uuid.UUID, payment: uuid.UUID, amount: int
+    ) -> RefundResult:
+        """Give back part of a payment, to the wallet or card it came from.
+
+        The same reference never refunds twice.
+        """
+
+    async def check_refund(self, reference: uuid.UUID) -> RefundResult:
+        """Where the refund stands now"""
 
 
 def get_provider(name: str) -> PaymentProvider:

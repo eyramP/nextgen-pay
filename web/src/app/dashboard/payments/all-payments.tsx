@@ -115,6 +115,9 @@ export function AllPayments({
     }
   }
 
+  // Someone can leave a shop while this page is open
+  const shop =
+    shops.find(({ merchant_id }) => merchant_id === filter.shop) ?? shops[0];
   const unfiltered = !filter.period && !filter.status;
 
   return (
@@ -158,7 +161,7 @@ export function AllPayments({
       {list && list.payments.length > 0 && (
         <ul ref={rows} className="divide-y border-y">
           {list.payments.map((payment) => (
-            <PaymentRow key={payment.id} payment={payment} />
+            <PaymentRow key={payment.id} payment={payment} shop={shop} />
           ))}
         </ul>
       )}

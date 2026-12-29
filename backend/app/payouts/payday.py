@@ -377,28 +377,36 @@ async def next_payout(merchant_id: uuid.UUID, session: AsyncSession) -> NextPayo
     state = "stopped" if account and account.stopped_at else "ready"
     return NextPayout(
         day=day,
-        amount=int(balance) - int(for_later),
+        # Refunds can use what is held or arrived today too
+        amount=max(int(balance) - int(for_later), 0),
         smallest=settings.SMALLEST_PAYOUT,
         account=state if account else "none",
         failed=FailedPayout(amount=latest.amount, reason=latest.failure_reason)
         if latest and latest.failure_reason
         else None,
-        hold=await _hold(merchant_id, due, session),
+        hold=await _hold(merchant_id, due, int(balance), session),
         waiting=int(waiting.one()),
     )
 
 
-async def _hold(merchant_id: uuid.UUID, due: datetime, session: AsyncSession) -> Hold:
+async def _hold(
+    merchant_id: uuid.UUID, due: datetime, balance: int, session: AsyncSession
+) -> Hold:
+    """Never more than the balance, because refunds can use what is held"""
     holidays = await holidays_since(due.date(), session)
     releases: dict[date, int] = {}
-    for morning, amount in await payments.held_until_mornings(
-        merchant_id, due, session
-    ):
-        day = workday(morning, holidays)
-        releases[day] = releases.get(day, 0) + amount
+    mornings = await payments.held_until_mornings(merchant_id, due, session)
+    # The first release gets smaller, because what is held longer stays held
+    for morning, held in reversed(mornings):
+        if amount := min(held, balance):
+            day = workday(morning, holidays)
+            releases[day] = releases.get(day, 0) + amount
+            balance -= amount
     return Hold(
         amount=sum(releases.values()),
-        releases=[Release(day=day, amount=part) for day, part in releases.items()],
+        releases=[
+            Release(day=day, amount=part) for day, part in sorted(releases.items())
+        ],
         percent=settings.HOLD_PERCENT,
         days=settings.HOLD_DAYS,
         new_shop_days=settings.HOLD_NEW_SHOP_DAYS,

@@ -1,6 +1,8 @@
+"use client";
+
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 /** Money in a list. Pressing it opens the details. */
 export function Row({
@@ -12,6 +14,7 @@ export function Row({
   failed,
   className,
   children,
+  whenOpen,
 }: {
   title: ReactNode;
   about: ReactNode;
@@ -22,10 +25,13 @@ export function Row({
   failed: boolean;
   className?: string;
   children: ReactNode;
+  /** Details that load by themselves, so only while they are looked at */
+  whenOpen?: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
   return (
     <li className={className}>
-      <details>
+      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-2 py-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
             <span className="block font-medium wrap-anywhere">{title}</span>
@@ -57,14 +63,26 @@ export function Row({
           </span>
         </summary>
         {children}
+        {open && whenOpen}
       </details>
     </li>
   );
 }
 
-export function DetailRows({ rows }: { rows: [string, string][] }) {
+export function DetailRows({
+  rows,
+  className,
+}: {
+  rows: [string, string][];
+  className?: string;
+}) {
   return (
-    <dl className="mx-2 mb-4 grid gap-x-8 gap-y-3 rounded-lg bg-card p-4 text-sm text-card-foreground sm:grid-cols-2">
+    <dl
+      className={cn(
+        "mx-2 mb-4 grid gap-x-8 gap-y-3 rounded-lg bg-card p-4 text-sm text-card-foreground sm:grid-cols-2",
+        className,
+      )}
+    >
       {rows.map(([name, value]) => (
         <div key={name}>
           <dt className="text-muted-foreground">{name}</dt>

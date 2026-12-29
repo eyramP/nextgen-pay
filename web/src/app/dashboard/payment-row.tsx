@@ -4,8 +4,10 @@ import { Fragment } from "react";
 import { CHANNELS, paidFrom } from "@/lib/checkout";
 import { cedis } from "@/lib/money";
 import { STATUSES, type Payment } from "@/lib/payments";
+import type { Shop } from "@/lib/refunds";
 import { dateAndTime, shortDateAndTime } from "@/lib/time";
 
+import { Refunds } from "./refunds";
 import { DetailRows, Row } from "./row";
 
 const FAILED = {
@@ -27,9 +29,11 @@ const CARD_FAILED = {
 /** One payment in a list. Pressing it opens the details. */
 export function PaymentRow({
   payment,
+  shop,
   justPaid = false,
 }: {
   payment: Payment;
+  shop: Shop;
   justPaid?: boolean;
 }) {
   const { status } = payment;
@@ -52,6 +56,7 @@ export function PaymentRow({
       counts={status === "paid"}
       status={STATUSES[status]}
       failed={status === "failed"}
+      whenOpen={status === "paid" && <Refunds payment={payment} shop={shop} />}
     >
       <Details payment={payment} />
     </Row>

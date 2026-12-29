@@ -35,8 +35,22 @@ const TITLES = {
   pending: "Waiting for your approval",
 };
 
+const refundedOf = ({ refunds }: Receipt) =>
+  refunds.reduce((sum, { amount }) => sum + amount, 0);
+
+function title(receipt: Receipt): string {
+  if (receipt.simulated_card) return "Waiting for your card";
+  const back = refundedOf(receipt);
+  if (!back) return TITLES[receipt.status];
+  return back === receipt.amount ? "Refunded" : "Partly refunded";
+}
+
 function explain(receipt: Receipt): string {
   if (receipt.status === "paid") {
+    const back = refundedOf(receipt);
+    if (back) {
+      return `${receipt.shop.business_name} gave you ${back === receipt.amount ? "all your money" : cedis(back)} back.`;
+    }
     return `${receipt.shop.business_name} has your payment.`;
   }
   const byCard = receipt.channel === "card";
@@ -92,9 +106,7 @@ export function LiveReceipt({ first }: { first: Receipt }) {
   return (
     <>
       <div role="status">
-        <PageTitle
-          title={receipt.simulated_card ? "Waiting for your card" : TITLES[status]}
-        >{explain(receipt)}</PageTitle>
+        <PageTitle title={title(receipt)}>{explain(receipt)}</PageTitle>
       </div>
 
       {receipt.simulated_phone && (
@@ -186,6 +198,10 @@ function Details({ receipt }: { receipt: Receipt }) {
         : paidFrom(receipt),
     ],
     ["Date", dateAndTime(receipt.completed_at ?? receipt.created_at)],
+    ...receipt.refunds.map(({ amount, completed_at }) => [
+      "Refunded",
+      `${cedis(amount)}, ${dateAndTime(completed_at)}`,
+    ]),
     ["Reference", receipt.id],
   ].filter(([, value]) => value);
   return (
@@ -194,8 +210,8 @@ function Details({ receipt }: { receipt: Receipt }) {
         {cedis(receipt.amount)}
       </p>
       <dl className="flex flex-col gap-2 text-sm">
-        {rows.map(([name, value]) => (
-          <div key={name}>
+        {rows.map(([name, value], i) => (
+          <div key={i}>
             <dt className="text-muted-foreground">{name}</dt>
             <dd className="font-medium wrap-anywhere">{value}</dd>
           </div>

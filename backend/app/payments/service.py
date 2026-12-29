@@ -49,6 +49,8 @@ CHECKS_AT_ONCE = 5
 HOME_PAYMENTS = 10
 # When it finished, or started while it is still waiting
 MOMENT = func.coalesce(Payment.completed_at, Payment.created_at)
+# What is held after refunds, which lower it in proportion
+HELD = Payment.held - Payment.held * Payment.refunded // Payment.amount
 
 
 async def request_payment(
@@ -394,12 +396,13 @@ def not_for_payout(
     """The part of the balance that a payout at this moment leaves for later.
 
     That is the shop's share of payments no payout covers yet, or only of those since
-    a moment, and what is still held of the others.
+    a moment, and what is still held of the others. Without what was refunded.
     """
     newer = col(Payment.payout_id).is_(None)
     if since:
         newer = and_(newer, col(Payment.completed_at) >= since)
-    left = case((newer, Payment.amount - Payment.fee), else_=Payment.held)
+    share = func.greatest(Payment.amount - Payment.fee - Payment.refunded, 0)
+    left = case((newer, share), else_=HELD)
     return (
         select(func.coalesce(func.sum(left), 0))
         .where(
@@ -433,8 +436,8 @@ async def held_until_mornings(
         + 1
     )
     rows = await session.exec(
-        select(morning, func.sum(Payment.held))
-        .where(Payment.merchant_id == merchant_id, _still_held(due))
+        select(morning, func.sum(HELD))
+        .where(Payment.merchant_id == merchant_id, _still_held(due), HELD > 0)
         .group_by(morning)
         .order_by(morning)
     )
@@ -486,11 +489,9 @@ async def add_to_payout(
         select(
             func.sum(Payment.amount).filter(covered),
             func.sum(Payment.fee).filter(covered),
-            func.sum(Payment.held).filter(
-                covered, col(Payment.released_payout_id).is_(None)
-            ),
+            func.sum(HELD).filter(covered, col(Payment.released_payout_id).is_(None)),
             # Not the ones this payout never held back
-            func.sum(Payment.held).filter(Payment.payout_id != payout_id),
+            func.sum(HELD).filter(Payment.payout_id != payout_id),
         ).where(
             Payment.merchant_id == merchant_id,
             or_(covered, Payment.released_payout_id == payout_id),

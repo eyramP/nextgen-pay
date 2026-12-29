@@ -26,6 +26,8 @@ export type Receipt = {
     | null;
   created_at: string;
   completed_at: string | null;
+  /** Only those that have arrived, newest first */
+  refunds: { amount: number; completed_at: string }[];
   simulated: boolean;
   simulated_phone: boolean;
   /** Still has to choose a card on the simulated card page */
@@ -93,16 +95,20 @@ export function lastAttempt(code: string): Attempt | null {
   }
 }
 
+/** For the Idempotency-Key header, so sending something twice counts once */
+export const newKey = () =>
+  // Not crypto.randomUUID, which is missing on a phone that opens the app over Wi-Fi
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+
 /** The same key for the same order, so sending it twice charges once */
 export function keyFor(code: string, order: Order, fresh = false): string {
   const last = lastAttempt(code);
   if (!fresh && last && JSON.stringify(last.order) === JSON.stringify(order)) {
     return last.key;
   }
-  // Not crypto.randomUUID, which is missing on a phone that opens the app over Wi-Fi
-  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
+  const key = newKey();
   saveAttempt(code, { key, at: Date.now(), order });
   return key;
 }

@@ -222,6 +222,7 @@ export function LiveHome({
                     <PaymentRow
                       key={payment.id}
                       payment={payment}
+                      shop={merchant}
                       justPaid={justPaid.includes(payment.id)}
                     />
                   ))}

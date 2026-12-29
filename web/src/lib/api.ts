@@ -86,8 +86,11 @@ async function signedIn<T>(ask: () => Promise<T>): Promise<T> {
 
 export const getSignedIn = <T>(path: string) => signedIn(() => get<T>(path));
 
-export const postSignedIn = <T>(path: string, data?: object) =>
-  signedIn(() => postFor<T>(path, data));
+export const postSignedIn = <T>(
+  path: string,
+  data?: object,
+  headers?: Record<string, string>,
+) => signedIn(() => postFor<T>(path, data, headers));
 
 /** Returns the API's message, which is written for people */
 export async function post(path: string, data?: object): Promise<string> {

@@ -1,6 +1,9 @@
+import asyncio
+
 from backend.app.core.background import Lock, only_one, run
 from backend.app.core.celery_app import celery_app
 from backend.app.core.model_registry import load_models
+from backend.app.payments.refunds import check_sent_refunds
 from backend.app.payments.service import check_pending_payments
 
 load_models()
@@ -10,7 +13,7 @@ async def run_one_round() -> bool:
     """One round at a time, so a slow provider cannot keep every worker busy."""
     async with only_one(Lock.CHECK_PAYMENTS) as free:
         if free:
-            await check_pending_payments()
+            await asyncio.gather(check_pending_payments(), check_sent_refunds())
     return free
 
 

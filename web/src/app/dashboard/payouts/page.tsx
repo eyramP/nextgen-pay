@@ -81,6 +81,7 @@ async function Shop({
         </h2>
       )}
       <LivePayouts
+        shop={shop}
         path={payouts}
         useAgainPath={
           account && canManagePayouts(shop)

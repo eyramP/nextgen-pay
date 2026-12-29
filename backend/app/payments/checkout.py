@@ -13,9 +13,14 @@ from backend.app.core.errors import api_error
 from backend.app.core.rate_limit import visitor_id
 from backend.app.merchants.models import Merchant
 from backend.app.merchants.service import get_by_code, get_merchant
-from backend.app.payments import requests, service, simulator
+from backend.app.payments import refunds, requests, service, simulator
 from backend.app.payments.limits import OverLimit
-from backend.app.payments.models import AmountRequest, Payment, PaymentStatus
+from backend.app.payments.models import (
+    AmountRequest,
+    Payment,
+    PaymentStatus,
+    RefundStatus,
+)
 from backend.app.payments.routes import IdempotencyKey
 from backend.app.payments.schema import (
     CardAnswer,
@@ -24,6 +29,7 @@ from backend.app.payments.schema import (
     PhoneAnswer,
     PublicAmountRequest,
     Receipt,
+    ReceiptRefund,
     Shop,
 )
 
@@ -58,6 +64,13 @@ async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
         AmountRequest, payment.request_id
     )
     simulated = payment.provider == simulator.SIMULATOR
+    refunded = [
+        ReceiptRefund(amount=r.amount, completed_at=r.completed_at)
+        for r in (
+            await refunds.list_refunds(payment.id, session) if payment.refunded else []
+        )
+        if r.status == RefundStatus.REFUNDED and r.completed_at
+    ]
     await session.commit()  # frees the connection before the simulator needs one
     waiting_for = (
         await simulator.waiting_for(payment.id)
@@ -82,6 +95,7 @@ async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
         ),
         shop=_shop(merchant),
         request=request.code if request else None,
+        refunds=refunded,
         simulated=simulated,
         simulated_phone=waiting_for == "phone",
         simulated_card=waiting_for == "card",

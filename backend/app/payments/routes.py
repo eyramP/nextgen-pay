@@ -5,14 +5,20 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, status
 
 from backend.app.auth.deps import DbSession
+from backend.app.auth.service import full_names
 from backend.app.core.errors import api_error
 from backend.app.ledger.service import merchant_balance
 from backend.app.merchants.deps import require_permission
 from backend.app.merchants.models import MerchantMember
 from backend.app.merchants.permissions import Permission
-from backend.app.payments import requests, service
+from backend.app.payments import refunds, requests, service
 from backend.app.payments.limits import OverLimit
-from backend.app.payments.models import AmountRequest, PaymentStatus, RequestStatus
+from backend.app.payments.models import (
+    AmountRequest,
+    PaymentStatus,
+    Refund,
+    RequestStatus,
+)
 from backend.app.payments.periods import Period
 from backend.app.payments.schema import (
     AmountRequestList,
@@ -20,10 +26,14 @@ from backend.app.payments.schema import (
     Balance,
     Home,
     NewAmountRequest,
+    NewRefund,
     PaymentPage,
     PaymentRequest,
     PaymentView,
+    RefundList,
+    RefundView,
 )
+from backend.app.payments.simulator import SIMULATOR
 
 router = APIRouter(prefix="/merchants/{merchant_id}", tags=["payments"])
 
@@ -36,7 +46,8 @@ CanView = Annotated[
 CanViewBalance = Annotated[
     MerchantMember, Depends(require_permission(Permission.VIEW_BALANCE))
 ]
-# The same value again returns the first payment, so a retry never charges twice
+CanRefund = Annotated[MerchantMember, Depends(require_permission(Permission.REFUND))]
+# The same value again returns the first payment or refund, so a retry never moves money twice
 IdempotencyKey = Annotated[
     str, Header(min_length=8, max_length=100, pattern=r"^[\x21-\x7e]+$")
 ]
@@ -98,6 +109,50 @@ async def get_payment(
 ) -> PaymentView:
     payment = await service.get_payment(member.merchant_id, payment_id, session)
     return PaymentView.model_validate(payment, from_attributes=True)
+
+
+async def _refund_views(found: list[Refund], session: DbSession) -> list[RefundView]:
+    names = await full_names({r.made_by for r in found if r.made_by}, session)
+    return [
+        RefundView(
+            **r.model_dump(exclude={"made_by"}),
+            made_by=names.get(r.made_by),
+            simulated=r.provider == SIMULATOR,
+        )
+        for r in found
+    ]
+
+
+@router.get("/payments/{payment_id}/refunds")
+async def list_refunds(
+    payment_id: uuid.UUID, member: CanView, session: DbSession
+) -> RefundList:
+    payment = await service.get_payment(member.merchant_id, payment_id, session)
+    return RefundList(
+        refunds=await _refund_views(
+            await refunds.list_refunds(payment_id, session), session
+        ),
+        refundable=refunds.refundable(payment),
+    )
+
+
+@router.post("/payments/{payment_id}/refunds", status_code=status.HTTP_201_CREATED)
+async def refund_payment(
+    payment_id: uuid.UUID,
+    data: NewRefund,
+    member: CanRefund,
+    session: DbSession,
+    idempotency_key: IdempotencyKey,
+) -> RefundView:
+    refund = await refunds.create(
+        member.merchant_id,
+        payment_id,
+        data.amount,
+        idempotency_key,
+        member.user_id,
+        session,
+    )
+    return (await _refund_views([refund], session))[0]
 
 
 def _request_view(request: AmountRequest, status: RequestStatus) -> AmountRequestView:

@@ -37,6 +37,18 @@ class FailureReason(str, Enum):
     NOT_SENT = "not_sent"  # the provider never got it
 
 
+class RefundStatus(str, Enum):
+    SENDING = "sending"
+    REFUNDED = "refunded"
+    FAILED = "failed"
+
+
+class RefundFailure(str, Enum):
+    ACCOUNT = "account"  # the wallet or card can't receive money
+    PROVIDER = "provider"
+    NOT_SENT = "not_sent"  # the provider never got it
+
+
 class RequestStatus(str, Enum):
     WAITING = "waiting"
     PAID = "paid"
@@ -83,6 +95,7 @@ class Payment(SQLModel, table=True):
             "(channel in ('MTN', 'TELECEL', 'AT')) = (customer_phone is not null)",
             name="payment_customer",
         ),
+        CheckConstraint("refunded between 0 and amount", name="payment_refunded"),
         CheckConstraint("held between 0 and amount - fee", name="payment_held"),
         CheckConstraint(
             "(held > 0) = (held_until is not null)", name="payment_held_until"
@@ -150,7 +163,8 @@ class Payment(SQLModel, table=True):
             ForeignKey("payout.id", deferrable=True, initially="DEFERRED")
         ),
     )
-    # The part of the shop's share that waits, and until when. Fixed when it is paid
+    # The part of the shop's share that waits, and until when. Fixed when it is paid,
+    # and less of it counts after a refund: see service.HELD
     held: int = Field(default=0, sa_type=BigInteger)
     held_until: datetime | None = Field(
         default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
@@ -169,6 +183,8 @@ class Payment(SQLModel, table=True):
     # Pesewas. The fee is fixed when the payment starts
     amount: int = Field(sa_type=BigInteger)
     fee: int = Field(sa_type=BigInteger)
+    # All its refunds that didn't fail, also those on their way. See refunds.py
+    refunded: int = Field(default=0, sa_type=BigInteger)
     channel: Channel
     customer_phone: str | None = Field(default=None, max_length=12)  # not for cards
     # All we ever know about a card, and only from the provider
@@ -188,6 +204,45 @@ class Payment(SQLModel, table=True):
         default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
     )
     # When to ask the provider again, while the payment is pending
+    next_check_at: datetime = Field(
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
+    )
+
+
+class Refund(SQLModel, table=True):
+    """Money back to the wallet or card a payment came from"""
+
+    __table_args__ = (
+        UniqueConstraint("merchant_id", "idempotency_key"),
+        CheckConstraint("amount > 0", name="refund_amount"),
+        Index("ix_refund_payment_id", "payment_id"),
+        Index(
+            "ix_refund_next_check_at",
+            "next_check_at",
+            postgresql_where=text("status = 'SENDING'"),
+        ),
+    )
+
+    # The provider gets this as our reference, so it can never refund twice for it
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    merchant_id: uuid.UUID = Field(foreign_key="merchant.id")
+    payment_id: uuid.UUID = Field(foreign_key="payment.id")
+    made_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    idempotency_key: str = Field(max_length=100)
+    amount: int = Field(sa_type=BigInteger)  # pesewas
+
+    status: RefundStatus = Field(default=RefundStatus.SENDING)
+    failure_reason: RefundFailure | None = Field(default=None)
+    provider: str = Field(max_length=20)
+    created_at: datetime = Field(
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
+    )
+    completed_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
+    # When to ask the provider again, while it is on its way
     next_check_at: datetime = Field(
         sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
     )

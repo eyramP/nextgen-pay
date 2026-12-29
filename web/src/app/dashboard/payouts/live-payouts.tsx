@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ApiError, getSignedIn, postSignedIn } from "@/lib/api";
 import { cedis } from "@/lib/money";
 import type { Hold, NextPayout, PayoutPage } from "@/lib/payouts";
+import type { Shop } from "@/lib/refunds";
 import { weekdayAndDate } from "@/lib/time";
 import { usePolling } from "@/lib/use-polling";
 
@@ -28,12 +29,14 @@ function merged(shown: PayoutPage, latest: PayoutPage): PayoutPage {
 
 /** What goes out next and what went out before, kept up to date while it is open */
 export function LivePayouts({
+  shop,
   path,
   useAgainPath,
   first,
   firstNext,
   children,
 }: {
+  shop: Shop;
   path: string;
   /** Only for the owner */
   useAgainPath: string | null;
@@ -154,7 +157,12 @@ export function LivePayouts({
         {list.payouts.length ? (
           <ul ref={rows} className="divide-y border-y">
             {list.payouts.map((payout) => (
-              <PayoutRow key={payout.id} payout={payout} path={path} />
+              <PayoutRow
+                key={payout.id}
+                payout={payout}
+                path={path}
+                shop={shop}
+              />
             ))}
           </ul>
         ) : (

@@ -16,6 +16,8 @@ from backend.app.payments.models import (
     Channel,
     FailureReason,
     PaymentStatus,
+    RefundFailure,
+    RefundStatus,
     RequestStatus,
 )
 from backend.app.payments.periods import Period
@@ -91,6 +93,11 @@ class PublicAmountRequest(BaseModel):
     status: RequestStatus
 
 
+class ReceiptRefund(BaseModel):
+    amount: int
+    completed_at: datetime
+
+
 class Receipt(BaseModel):
     """What the customer sees. Nothing here may be private to the shop, like the fee."""
 
@@ -108,6 +115,8 @@ class Receipt(BaseModel):
     failure_reason: FailureReason | None
     created_at: datetime
     completed_at: datetime | None
+    # Only those that have arrived, newest first
+    refunds: list[ReceiptRefund]
     simulated: bool
     # Show the simulated phone, with Approve and Decline
     simulated_phone: bool
@@ -128,6 +137,8 @@ class PaymentView(BaseModel):
     id: uuid.UUID
     amount: int
     fee: int
+    # Pesewas, with refunds on their way but not failed ones
+    refunded: int
     channel: Channel
     customer_phone: HiddenPhone | None
     card_brand: str | None
@@ -144,6 +155,31 @@ class PaymentView(BaseModel):
     def simulated(self) -> bool:
         """The app must show this wherever it shows the payment"""
         return self.provider == SIMULATOR
+
+
+class NewRefund(BaseModel):
+    # The least depends on what is left. See refunds.py
+    amount: Annotated[int, Field(strict=True, gt=0, le=10**15)]
+
+
+class RefundView(BaseModel):
+    """For the shop"""
+
+    id: uuid.UUID
+    amount: int
+    status: RefundStatus
+    failure_reason: RefundFailure | None
+    created_at: datetime
+    completed_at: datetime | None
+    # Empty when their account is gone
+    made_by: str | None
+    simulated: bool
+
+
+class RefundList(BaseModel):
+    refunds: list[RefundView]
+    # The most that can still be refunded, if the balance allows it
+    refundable: int
 
 
 class PaymentPage(BaseModel):

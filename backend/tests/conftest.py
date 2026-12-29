@@ -46,7 +46,7 @@ async def clean_state(migrated_database):
             text(
                 'truncate "user", merchant, ledgeraccount, ledgertransaction, '
                 "ledgerentry, payment, simulatorcharge, payday, "
-                "simulatorpayout cascade"
+                "simulatorpayout, simulatorrefund cascade"
             )
         )
     if keys := await redis_client.keys("rate:*"):

@@ -15,7 +15,11 @@ export type Payment = Pick<
   | "created_at"
   | "completed_at"
   | "simulated"
-> & { fee: number };
+> & {
+  fee: number;
+  /** With refunds on their way but not failed ones */
+  refunded: number;
+};
 
 export const PERIODS = {
   today: "Today",

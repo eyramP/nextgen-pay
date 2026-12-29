@@ -15,7 +15,8 @@ import { ApiError, postSignedIn } from "@/lib/api";
 import type { PayoutAccount } from "@/lib/payouts";
 import { dateAndTime } from "@/lib/time";
 
-import { AddAccount, StepTitle } from "./add-account";
+import { StepTitle } from "../step-title";
+import { AddAccount } from "./add-account";
 
 /** Where a shop's money goes, and the steps to add or change it */
 export function ShopAccount({
