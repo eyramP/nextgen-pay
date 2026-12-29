@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { AuthForm, Field } from "@/components/auth-form";
 import { buttonVariants } from "@/components/ui/button";
@@ -16,18 +16,13 @@ import {
   type Shop,
 } from "@/lib/checkout";
 import { cedis, pesewas } from "@/lib/money";
+import { useInBrowser } from "@/lib/use-in-browser";
 
 const SMALLEST = 100;
 
-const never = () => () => {};
-
 /** Fills the form in again after a failed payment, a refresh or the back button */
 export function PayForm({ shop }: { shop: Shop }) {
-  const inBrowser = useSyncExternalStore(
-    never,
-    () => true,
-    () => false,
-  );
+  const inBrowser = useInBrowser();
   const last = useMemo(
     () => (inBrowser ? lastAttempt(shop.code)?.order : undefined),
     [inBrowser, shop.code],

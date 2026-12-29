@@ -71,7 +71,8 @@
   --radius: 0.25rem;
 }
 
-@media (prefers-color-scheme: dark) {
+/* Paper is always white */
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --background: #032929;
     --foreground: #ffffff;

@@ -4,10 +4,10 @@
 
 **Blocked by:** 01 Pay a shop from its link
 
-**Status:** approved
+**Status:** done
 
-- [ ] Scanning the code opens that shop's checkout
-- [ ] Copy and share work on a phone
-- [ ] It prints on one sheet with the shop's name and readable link
-- [ ] Cashiers can use it; developers cannot
-- [ ] The code is dark on white in dark mode too, so it scans
+- [x] Scanning the code opens that shop's checkout
+- [x] Copy and share work on a phone
+- [x] It prints on one sheet with the shop's name and readable link
+- [x] Cashiers can use it; developers cannot
+- [x] The code is dark on white in dark mode too, so it scans

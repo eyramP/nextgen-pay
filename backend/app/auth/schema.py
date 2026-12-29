@@ -8,10 +8,12 @@ from pydantic import (
     Field,
     SecretStr,
     StringConstraints,
+    computed_field,
 )
 
 from backend.app.auth.models import StaffRole
 from backend.app.merchants.models import MerchantRole
+from backend.app.merchants.permissions import ROLE_PERMISSIONS, Permission
 
 # Lower case, so Ama@example.com and ama@example.com are one account
 Email = Annotated[EmailStr, Field(max_length=255), AfterValidator(str.lower)]
@@ -65,6 +67,12 @@ class Membership(BaseModel):
     code: str
     business_name: str
     role: MerchantRole
+
+    @computed_field
+    @property
+    def permissions(self) -> list[Permission]:
+        """So the app can leave out what this person may not do"""
+        return sorted(ROLE_PERMISSIONS[self.role])
 
 
 class Me(BaseModel):

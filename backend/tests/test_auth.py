@@ -3,11 +3,12 @@ import asyncio
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
-from sqlmodel import select
+from sqlmodel import select, update
 
 from backend.app.auth.models import AccountStatus, User
 from backend.app.auth.utils import hash_otp, otp_matches
 from backend.app.core import rate_limit
+from backend.app.merchants.models import MerchantMember, MerchantRole
 from backend.tests.conftest import AUTH, PASSWORD, activated, client, log_in, sign_up
 
 EMAIL = "ama@example.com"
@@ -227,3 +228,17 @@ async def test_session_cookies_cannot_be_read_by_scripts(outbox):
     cookies = r.headers.get_list("set-cookie")
     assert len(cookies) == 2
     assert all("HttpOnly" in c and "SameSite=lax" in c for c in cookies)
+
+
+async def test_me_says_what_each_role_may_do(ama, db):
+    """The app hides what someone may not do, so it needs to know"""
+
+    async def allowed(role):
+        await db.exec(update(MerchantMember).values(role=role))
+        await db.commit()
+        return (await ama.get(f"{AUTH}/me")).json()["merchants"][0]["permissions"]
+
+    assert "request_payment" in await allowed(MerchantRole.OWNER)
+    assert "request_payment" in await allowed(MerchantRole.ADMIN)
+    assert await allowed(MerchantRole.CASHIER) == ["request_payment", "view_payments"]
+    assert await allowed(MerchantRole.DEVELOPER) == ["manage_api_keys", "view_payments"]

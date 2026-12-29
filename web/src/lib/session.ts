@@ -17,8 +17,12 @@ export type Me = {
     code: string;
     business_name: string;
     role: "owner" | "admin" | "developer" | "cashier";
+    permissions: string[];
   }[];
 };
+
+export const canTakePayments = (shop: Me["merchants"][number]) =>
+  shop.permissions.includes("request_payment");
 
 /** Reads the API as the signed-in person, who it checks on every request. */
 export async function signedInGet<T>(path: string): Promise<T> {

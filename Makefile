@@ -3,7 +3,9 @@ COMPOSE = docker compose -f local.yml
 .PHONY: build down logs test lint migrations migrate db ledger staff
 
 # Start everything: http://localhost:3000, emails at http://localhost:8025
+# The web container goes first, or it would keep its old packages
 build:
+	$(COMPOSE) rm --stop --force --volumes web
 	$(COMPOSE) up --build -d --remove-orphans
 
 down:

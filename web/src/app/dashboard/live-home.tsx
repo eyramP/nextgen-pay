@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiError, getSignedIn } from "@/lib/api";
@@ -16,25 +17,24 @@ import { SoundSwitch } from "./sound-switch";
 
 const CHECK_EVERY_MS = 4000;
 
-/** In a new tab, so this page stays open and the payment can arrive on it */
-function PayPageLink({ code, children }: { code: string; children: ReactNode }) {
+function GetPaidLink({ children }: { children: string }) {
   return (
-    <a
-      href={`/pay/${code}`}
-      target="_blank"
+    <Link
+      href="/dashboard/get-paid"
       className={buttonVariants({ className: "h-11 px-5" })}
     >
       {children}
-      <span className="sr-only"> (opens in a new tab)</span>
-    </a>
+    </Link>
   );
 }
 
 export function LiveHome({
   merchant,
+  canTakePayments,
   first,
 }: {
   merchant: Me["merchants"][number];
+  canTakePayments: boolean;
   first: Home;
 }) {
   const router = useRouter();
@@ -112,13 +112,22 @@ export function LiveHome({
 
       {isNew ? (
         <div className="flex flex-col items-start gap-4 rounded-lg bg-card p-5 text-card-foreground">
-          <h2 className="text-xl font-bold">Get your first payment</h2>
-          <ol className="list-decimal pl-5">
-            <li>Open your payment page.</li>
-            <li>Send its link to a customer. They don&apos;t need an account.</li>
-            <li>Keep this page open. The payment appears here by itself.</li>
-          </ol>
-          <PayPageLink code={merchant.code}>Open your payment page</PayPageLink>
+          {canTakePayments ? (
+            <>
+              <h2 className="text-xl font-bold">Get your first payment</h2>
+              <ol className="list-decimal pl-5">
+                <li>Show your code to a customer, or send them the link.</li>
+                <li>They pay on their own phone, without an account.</li>
+                <li>Come back here. The payment appears by itself.</li>
+              </ol>
+              <GetPaidLink>Show your code</GetPaidLink>
+            </>
+          ) : (
+            <>
+              <h2 className="text-xl font-bold">No payments yet</h2>
+              <p>The first one appears here by itself.</p>
+            </>
+          )}
         </div>
       ) : (
         <>
@@ -148,7 +157,7 @@ export function LiveHome({
                     {home.count === 1 ? "1 payment" : `${home.count} payments`}
                   </p>
                 </div>
-                <PayPageLink code={merchant.code}>Take a payment</PayPageLink>
+                {canTakePayments && <GetPaidLink>Take a payment</GetPaidLink>}
               </div>
               <div>
                 <h2 className="mb-2 text-xl font-bold">Latest payments</h2>

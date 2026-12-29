@@ -1,11 +1,14 @@
 "use client";
 
-import { House } from "lucide-react";
+import { House, QrCode } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// Payments and Get paid are added when their pages are built
-const PAGES = [{ href: "/dashboard", name: "Home", Icon: House }] as const;
+// Payments is added when its page is built
+const PAGES = [
+  { href: "/dashboard", name: "Home", Icon: House },
+  { href: "/dashboard/get-paid", name: "Get paid", Icon: QrCode },
+] as const;
 
 /** At the top on a computer, along the bottom on a phone */
 export function Menu() {
@@ -13,7 +16,7 @@ export function Menu() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 flex justify-around border-t bg-background pb-[env(safe-area-inset-bottom)] sm:static sm:mr-auto sm:border-0 sm:pb-0"
+      className="fixed inset-x-0 bottom-0 z-10 flex justify-around border-t bg-background pb-[env(safe-area-inset-bottom)] sm:static sm:mr-auto sm:justify-start sm:gap-4 sm:border-0 sm:pb-0"
     >
       {PAGES.map(({ href, name, Icon }) => (
         <Link
