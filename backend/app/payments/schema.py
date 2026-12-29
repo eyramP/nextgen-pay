@@ -3,7 +3,15 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, computed_field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    computed_field,
+    field_validator,
+)
 
 from backend.app.payments.models import (
     Channel,
@@ -12,7 +20,7 @@ from backend.app.payments.models import (
     RequestStatus,
 )
 from backend.app.payments.periods import Period
-from backend.app.payments.simulator import SIMULATOR
+from backend.app.payments.simulator import SIMULATOR, TestCard
 
 
 def ghana_mobile(value: str) -> str:
@@ -37,7 +45,19 @@ Note = Annotated[
 
 class Payer(BaseModel):
     channel: Channel
-    customer_phone: Annotated[str, Field(max_length=20), AfterValidator(ghana_mobile)]
+    # For mobile money. A card is only chosen on the provider's own page
+    customer_phone: Annotated[
+        str | None, Field(max_length=20, validate_default=True)
+    ] = None
+
+    @field_validator("customer_phone")
+    @classmethod
+    def fits_the_channel(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if info.data.get("channel") != Channel.CARD:
+            return ghana_mobile(value or "")
+        if value:
+            raise ValueError("Leave this out when paying by card")
+        return None
 
 
 class PaymentRequest(Payer):
@@ -102,7 +122,9 @@ class Receipt(BaseModel):
     request: str | None
     amount: int
     channel: Channel
-    customer_phone: HiddenPhone
+    customer_phone: HiddenPhone | None
+    card_brand: str | None
+    card_last4: str | None
     description: str
     status: PaymentStatus
     failure_reason: FailureReason | None
@@ -111,10 +133,17 @@ class Receipt(BaseModel):
     simulated: bool
     # Show the simulated phone, with Approve and Decline
     simulated_phone: bool
+    # Send the customer to the simulated card company's page
+    simulated_card: bool
 
 
 class PhoneAnswer(BaseModel):
     approve: bool
+
+
+class CardAnswer(BaseModel):
+    # None when the customer cancels
+    card: TestCard | None
 
 
 class PaymentView(BaseModel):
@@ -122,7 +151,9 @@ class PaymentView(BaseModel):
     amount: int
     fee: int
     channel: Channel
-    customer_phone: HiddenPhone
+    customer_phone: HiddenPhone | None
+    card_brand: str | None
+    card_last4: str | None
     description: str
     status: PaymentStatus
     failure_reason: FailureReason | None

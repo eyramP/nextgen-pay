@@ -94,7 +94,8 @@ async def request_payment(
     if visitor:
         await limit_checkouts(visitor, merchant_id)
     await check_limits(merchant, data.amount, visitor, session)
-    await limit_prompts(data.customer_phone)
+    if data.customer_phone:
+        await limit_prompts(data.customer_phone)
     now = utc_now()
     payment = Payment(
         merchant_id=merchant_id,
@@ -141,6 +142,10 @@ async def apply_result(
             .execution_options(populate_existing=True)
         )
     ).one()
+
+    if result.card and payment.status != PaymentStatus.PAID:
+        payment.card_brand = result.card.brand
+        payment.card_last4 = result.card.last4
 
     if result.status == ChargeStatus.PAID and payment.status != PaymentStatus.PAID:
         if result.amount != payment.amount:

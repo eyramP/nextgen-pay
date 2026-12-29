@@ -8,6 +8,7 @@ import { flushSync } from "react-dom";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiError, getSignedIn } from "@/lib/api";
 import { chime } from "@/lib/chime";
+import { paidFrom } from "@/lib/checkout";
 import { cedis } from "@/lib/money";
 import {
   homePath,
@@ -82,7 +83,7 @@ export function LiveHome({
   function announce(before: Home, next: Home) {
     const newest = next.newest_paid;
     if (newest && newest.id !== before.newest_paid?.id) {
-      setNews(`${cedis(newest.amount)} received from ${newest.customer_phone}`);
+      setNews(`${cedis(newest.amount)} received from ${paidFrom(newest)}`);
       chime();
     }
     if (viewOf(before) !== viewOf(next)) return;

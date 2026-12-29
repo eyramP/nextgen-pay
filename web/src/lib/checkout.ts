@@ -9,12 +9,17 @@ export type Receipt = {
   /** The code of the request for an exact amount that this pays */
   request: string | null;
   amount: number;
-  channel: keyof typeof NETWORKS;
-  customer_phone: string;
+  channel: Channel;
+  /** Not for a card */
+  customer_phone: string | null;
+  /** Known once the customer has chosen a card */
+  card_brand: string | null;
+  card_last4: string | null;
   description: string;
   status: "pending" | "paid" | "failed";
   failure_reason:
     | "declined"
+    | "cancelled"
     | "insufficient_funds"
     | "no_answer"
     | "not_sent"
@@ -23,6 +28,8 @@ export type Receipt = {
   completed_at: string | null;
   simulated: boolean;
   simulated_phone: boolean;
+  /** Still has to choose a card on the simulated card page */
+  simulated_card: boolean;
 };
 
 export const NETWORKS = {
@@ -31,10 +38,26 @@ export const NETWORKS = {
   at: "AT Money",
 };
 
+export const CHANNELS = { ...NETWORKS, card: "Card" };
+
+export type Channel = keyof typeof CHANNELS;
+
+const BRANDS: Record<string, string> = { visa: "Visa", mastercard: "Mastercard" };
+
+/** The phone number or card, like "Visa ending 4242" */
+export function paidFrom(
+  payment: Pick<Receipt, "customer_phone" | "card_brand" | "card_last4">,
+): string {
+  const { customer_phone, card_brand, card_last4 } = payment;
+  if (customer_phone) return customer_phone;
+  if (!card_last4) return "Card";
+  return `${BRANDS[card_brand ?? ""] ?? "Card"} ending ${card_last4}`;
+}
+
 export type Order = {
   amount: number;
   channel: string;
-  customer_phone: string;
+  customer_phone?: string;
   description: string;
 };
 
@@ -80,16 +103,20 @@ export function keyFor(code: string, order: Order, fresh = false): string {
   const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
-  save(code, { key, at: Date.now(), order });
+  saveAttempt(code, { key, at: Date.now(), order });
   return key;
 }
 
 export function rememberReceipt(code: string, receipt: string) {
   const last = lastAttempt(code);
-  if (last) save(code, { ...last, receipt });
+  if (last) saveAttempt(code, { ...last, receipt });
 }
 
-function save(code: string, attempt: Attempt) {
+/** Where a customer goes on with a payment */
+export const nextStep = ({ id, simulated_card }: Receipt) =>
+  `/${simulated_card ? "card" : "receipt"}/${id}`;
+
+export function saveAttempt(code: string, attempt: Attempt) {
   try {
     sessionStorage.setItem(storageName(code), JSON.stringify(attempt));
   } catch {

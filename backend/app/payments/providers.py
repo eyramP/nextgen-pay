@@ -20,17 +20,29 @@ class ChargeStatus(str, Enum):
 
 
 @dataclass(frozen=True)
+class Card:
+    """Never the whole number: that stays with the provider"""
+
+    brand: str
+    last4: str
+
+
+@dataclass(frozen=True)
 class ChargeResult:
     status: ChargeStatus
     amount: int = 0
     reason: FailureReason | None = None
+    card: Card | None = None
 
 
 class PaymentProvider(Protocol):
     async def charge(
-        self, reference: uuid.UUID, amount: int, channel: Channel, phone: str
+        self, reference: uuid.UUID, amount: int, channel: Channel, phone: str | None
     ) -> ChargeResult:
-        """Ask the customer to approve. The same reference never charges twice."""
+        """Ask the customer to approve. The same reference never charges twice.
+
+        There is a phone for every channel except cards.
+        """
 
     async def check(self, reference: uuid.UUID) -> ChargeResult:
         """Where the payment stands now"""

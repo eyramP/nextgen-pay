@@ -4,10 +4,10 @@
 
 **Blocked by:** 01 Pay a shop from its link
 
-**Status:** approved
+**Status:** done
 
-- [ ] Cards that pay, are declined and have too little money each end correctly
-- [ ] No field for a card number exists anywhere
-- [ ] We save only the brand and last four digits
-- [ ] Leaving the provider's page or coming back twice charges at most once
-- [ ] The dashboard shows "Visa ending 4242"
+- [x] Cards that pay, are declined and have too little money each end correctly
+- [x] No field for a card number exists anywhere
+- [x] We save only the brand and last four digits
+- [x] Leaving the provider's page or coming back twice charges at most once
+- [x] The dashboard shows "Visa ending 4242"

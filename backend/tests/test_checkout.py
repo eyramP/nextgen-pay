@@ -96,6 +96,9 @@ async def test_the_receipt_keeps_the_shops_business_private(code):
         "completed_at",
         "simulated",
         "simulated_phone",
+        "simulated_card",
+        "card_brand",
+        "card_last4",
     }
     assert body["customer_phone"] == "024 ••• 3456"
     assert set(body["shop"]) == {"code", "business_name"}
@@ -229,6 +232,6 @@ async def test_the_simulated_phone_does_not_exist_in_production(code, db, monkey
     monkeypatch.setattr(settings, "ENVIRONMENT", "production")
     assert (await tap(id, True)).status_code == 404
     assert (await pay(code)).status_code == 503
-    assert await simulator.is_waiting_for_phone(uuid.UUID(id))
+    assert await simulator.waiting_for(uuid.UUID(id)) == "phone"
     await service.check_payment(uuid.UUID(id), simulator.SIMULATOR)
     assert (await one(db)).status == PaymentStatus.PENDING

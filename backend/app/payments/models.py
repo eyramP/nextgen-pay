@@ -13,6 +13,7 @@ class Channel(str, Enum):
     MTN = "mtn"
     TELECEL = "telecel"
     AT = "at"
+    CARD = "card"
 
 
 class PaymentStatus(str, Enum):
@@ -23,6 +24,7 @@ class PaymentStatus(str, Enum):
 
 class FailureReason(str, Enum):
     DECLINED = "declined"
+    CANCELLED = "cancelled"  # by the customer, on the card page
     INSUFFICIENT_FUNDS = "insufficient_funds"
     NO_ANSWER = "no_answer"
     NOT_SENT = "not_sent"  # the provider never got it
@@ -70,6 +72,11 @@ class Payment(SQLModel, table=True):
         UniqueConstraint("merchant_id", "idempotency_key"),
         CheckConstraint("amount > 0", name="payment_amount"),
         CheckConstraint("fee between 0 and amount", name="payment_fee"),
+        CheckConstraint(
+            "(channel in ('MTN', 'TELECEL', 'AT')) = (customer_phone is not null)",
+            name="payment_customer",
+        ),
+        CheckConstraint("card_last4 ~ '^[0-9]{4}$'", name="payment_card_last4"),
         Index("ix_payment_merchant_id_created_at", "merchant_id", "created_at", "id"),
         # When it finished, or started while it is still waiting
         Index(
@@ -112,7 +119,10 @@ class Payment(SQLModel, table=True):
     amount: int = Field(sa_type=BigInteger)
     fee: int = Field(sa_type=BigInteger)
     channel: Channel
-    customer_phone: str = Field(max_length=12)
+    customer_phone: str | None = Field(default=None, max_length=12)  # not for cards
+    # All we ever know about a card, and only from the provider
+    card_brand: str | None = Field(default=None, max_length=20)
+    card_last4: str | None = Field(default=None, max_length=4)
     description: str = Field(max_length=140)
 
     status: PaymentStatus = Field(default=PaymentStatus.PENDING)

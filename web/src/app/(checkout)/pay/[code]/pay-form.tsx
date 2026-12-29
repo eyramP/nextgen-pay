@@ -6,12 +6,14 @@ import { useCallback, useMemo, useState } from "react";
 
 import { AuthForm, Field } from "@/components/auth-form";
 import { buttonVariants } from "@/components/ui/button";
-import { postFor } from "@/lib/api";
+import { ApiError, get, postFor } from "@/lib/api";
 import {
+  CHANNELS,
   keyFor,
   lastAttempt,
-  NETWORKS,
+  nextStep,
   rememberReceipt,
+  saveAttempt,
   typedAmount,
   type Order,
   type Receipt,
@@ -54,9 +56,16 @@ function Form({ shop, request, last }: To & { last?: Order }) {
     receipt: Receipt;
     order: Order;
   }>();
+  const [open, setOpen] = useState<Receipt>();
   const showAmount = useCallback((field: HTMLInputElement | null) => {
     if (field) setTyped(field.value);
   }, []);
+  const [channel, setChannel] = useState(last?.channel ?? "mtn");
+  // Also when it was chosen before the page was ready
+  const showChannel = useCallback((field: HTMLInputElement | null) => {
+    if (field?.checked) setChannel(field.value);
+  }, []);
+  const byCard = channel === "card";
   const label = request ? request.amount : pesewas(typed);
   const { code } = request ?? shop;
 
@@ -67,7 +76,19 @@ function Form({ shop, request, last }: To & { last?: Order }) {
         order,
         { "Idempotency-Key": keyFor(code, order, fresh) },
       );
-    let receipt = await ask(fresh);
+    const before = lastAttempt(code);
+    let receipt: Receipt;
+    try {
+      receipt = await ask(fresh);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 409 || !before?.receipt) throw e;
+      // Nothing was started, so the attempt before this one is still the last
+      saveAttempt(code, before);
+      const mine = await get<Receipt>(`/receipts/${before.receipt}`);
+      if (mine.status !== "pending") throw e;
+      setOpen(mine);
+      return;
+    }
     // This order failed before, so this is a new try
     if (receipt.status === "failed") receipt = await ask(true);
     rememberReceipt(code, receipt.id);
@@ -75,8 +96,27 @@ function Form({ shop, request, last }: To & { last?: Order }) {
     if (receipt.status === "paid" && !request) {
       setPaidBefore({ receipt, order });
     } else {
-      router.push(`/receipt/${receipt.id}`);
+      router.push(nextStep(receipt));
     }
+  }
+
+  if (open) {
+    return (
+      <div className="flex flex-col gap-5">
+        <p role="status" className="text-lg">
+          You already started paying this. Finish that payment first, or decline
+          or cancel it to pay another way.
+        </p>
+        <Link
+          href={nextStep(open)}
+          // This page is kept, so it must be ready for a new try
+          onClick={() => setOpen(undefined)}
+          className={buttonVariants({ className: "h-11" })}
+        >
+          Go on with that payment
+        </Link>
+      </div>
+    );
   }
 
   if (paidBefore) {
@@ -117,18 +157,20 @@ function Form({ shop, request, last }: To & { last?: Order }) {
       )}
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-medium">Pay with</legend>
-        <div className="grid grid-cols-3 gap-2">
-          {Object.entries(NETWORKS).map(([channel, name]) => (
+        <div className="grid grid-cols-2 gap-2">
+          {Object.entries(CHANNELS).map(([value, name]) => (
             <label
-              key={channel}
+              key={value}
               className="flex min-h-14 cursor-pointer items-center justify-center rounded-lg border border-input px-2 text-center text-sm font-medium has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
             >
               <input
                 type="radio"
                 name="channel"
-                value={channel}
+                value={value}
                 required
-                defaultChecked={(last?.channel ?? "mtn") === channel}
+                defaultChecked={(last?.channel ?? "mtn") === value}
+                ref={showChannel}
+                onChange={() => setChannel(value)}
                 className="sr-only"
               />
               {name}
@@ -136,15 +178,25 @@ function Form({ shop, request, last }: To & { last?: Order }) {
           ))}
         </div>
       </fieldset>
-      <Field
-        label="Mobile money number"
-        name="customer_phone"
-        type="tel"
-        autoComplete="tel"
-        maxLength={20}
-        placeholder="024 412 3456"
-        defaultValue={last?.customer_phone}
-      />
+      {/* Only hidden, so a number that was typed is still there after a change of mind */}
+      <div hidden={byCard}>
+        <Field
+          label="Mobile money number"
+          name="customer_phone"
+          type="tel"
+          autoComplete="tel"
+          maxLength={20}
+          placeholder="024 412 3456"
+          defaultValue={last?.customer_phone}
+          disabled={byCard}
+        />
+      </div>
+      {byCard && (
+        <p className="text-sm text-muted-foreground">
+          You choose your card on the card company&apos;s own page. We never see
+          its number.
+        </p>
+      )}
       {!request && (
         <Field
           label="What is it for? (optional)"

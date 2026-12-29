@@ -20,7 +20,7 @@ git tag `bank-final`; it uses a separate database.
 | `backend/app/auth` | People, sign-in and sessions |
 | `backend/app/merchants` | Businesses, their teams and what each role may do |
 | `backend/app/ledger` | The record of every pesewa. `make ledger` shows whether it balances |
-| `backend/app/payments` | Payments, and the simulator that stands in for the mobile money networks |
+| `backend/app/payments` | Payments, and the simulator that stands in for the mobile money networks and the card company |
 | `backend/app/staff` | Access for our own staff |
 | `backend/app/core` | Settings, database, email, limits and background tasks |
 | `web` | The Next.js app |
@@ -41,6 +41,16 @@ works once, for 24 hours. The end of the phone number decides what happens:
 | `0005` | The network's reply is lost, but the customer pays |
 | `0006` | The request never reaches the network, fails after about a minute |
 | anything else | Waits for Approve or Decline on the simulated phone, for two minutes |
+
+**Card** opens the simulated card company's page. It has test cards to choose from and
+nowhere to type a number:
+
+| Card | What happens |
+|---|---|
+| Visa ending `4242`, Mastercard ending `4444` | Pays |
+| Visa ending `0002` | Declined |
+| Mastercard ending `9995` | Too little money |
+| None within two minutes | Fails |
 
 ## Trying it on a phone
 

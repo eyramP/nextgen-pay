@@ -1,16 +1,26 @@
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
+import { Fragment } from "react";
 
-import { NETWORKS } from "@/lib/checkout";
+import { CHANNELS, paidFrom } from "@/lib/checkout";
 import { cedis } from "@/lib/money";
 import { STATUSES, type Payment } from "@/lib/payments";
 import { dateAndTime, shortDateAndTime } from "@/lib/time";
 
 const FAILED = {
   declined: "The customer declined it.",
+  cancelled: "The customer cancelled it.",
   insufficient_funds: "There wasn't enough money in the customer's wallet.",
   no_answer: "The customer didn't answer in time.",
   not_sent: "The request didn't reach the customer's network.",
+};
+
+const CARD_FAILED = {
+  ...FAILED,
+  declined: "The card was declined.",
+  insufficient_funds: "There wasn't enough money on the customer's card.",
+  no_answer: "The customer didn't choose a card in time.",
+  not_sent: "The payment didn't reach the card company.",
 };
 
 /** One payment in a list. Pressing it opens the details. */
@@ -22,26 +32,26 @@ export function PaymentRow({
   justPaid?: boolean;
 }) {
   const { status } = payment;
+  const about = [
+    shortDateAndTime(payment.completed_at ?? payment.created_at),
+    payment.customer_phone && CHANNELS[payment.channel],
+    payment.description && paidFrom(payment),
+  ].filter(Boolean);
   return (
     <li className={cn(justPaid && "animate-just-paid")}>
       <details className="group">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-2 py-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
             <span className="block font-medium wrap-anywhere">
-              {payment.description || payment.customer_phone}
+              {payment.description || paidFrom(payment)}
             </span>
             <span className="block text-sm text-muted-foreground">
-              {shortDateAndTime(payment.completed_at ?? payment.created_at)} ·{" "}
-              {NETWORKS[payment.channel]}
-              {payment.description && (
-                <>
-                  {" "}
-                  ·{" "}
-                  <span className="whitespace-nowrap">
-                    {payment.customer_phone}
-                  </span>
-                </>
-              )}
+              {about.map((part, i) => (
+                <Fragment key={i}>
+                  {i > 0 && " · "}
+                  <span className="whitespace-nowrap">{part}</span>
+                </Fragment>
+              ))}
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-2">
@@ -78,12 +88,13 @@ export function PaymentRow({
 }
 
 function Details({ payment }: { payment: Payment }) {
-  const { status, amount, fee } = payment;
+  const { status, amount, fee, customer_phone } = payment;
+  const reasons = payment.channel === "card" ? CARD_FAILED : FAILED;
   const rows = [
     ["Amount", cedis(amount)],
     // Nothing is taken from a payment that failed
     ...(status === "failed"
-      ? [["Why it wasn't paid", FAILED[payment.failure_reason ?? "declined"]]]
+      ? [["Why it wasn't paid", reasons[payment.failure_reason ?? "declined"]]]
       : [
           ["Our fee", cedis(fee)],
           [
@@ -91,7 +102,9 @@ function Details({ payment }: { payment: Payment }) {
             cedis(amount - fee),
           ],
         ]),
-    ["Customer", `${payment.customer_phone}, ${NETWORKS[payment.channel]}`],
+    customer_phone
+      ? ["Customer", `${customer_phone}, ${CHANNELS[payment.channel]}`]
+      : ["Way to pay", paidFrom(payment)],
     ["Note", payment.description],
     ["Started", dateAndTime(payment.created_at)],
     [

@@ -7,6 +7,8 @@ export type Payment = Pick<
   | "amount"
   | "channel"
   | "customer_phone"
+  | "card_brand"
+  | "card_last4"
   | "description"
   | "status"
   | "failure_reason"

@@ -1,6 +1,7 @@
 """What customers use to pay. No account needed, so nothing private belongs here."""
 
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request, status
@@ -17,6 +18,7 @@ from backend.app.payments.limits import OverLimit
 from backend.app.payments.models import AmountRequest, Payment, PaymentStatus
 from backend.app.payments.routes import IdempotencyKey
 from backend.app.payments.schema import (
+    CardAnswer,
     Payer,
     PaymentRequest,
     PhoneAnswer,
@@ -56,8 +58,12 @@ async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
         AmountRequest, payment.request_id
     )
     simulated = payment.provider == simulator.SIMULATOR
-    waiting = simulated and payment.status == PaymentStatus.PENDING
     await session.commit()  # frees the connection before the simulator needs one
+    waiting_for = (
+        await simulator.waiting_for(payment.id)
+        if simulated and payment.status == PaymentStatus.PENDING
+        else None
+    )
     return Receipt(
         **payment.model_dump(
             include={
@@ -65,6 +71,8 @@ async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
                 "amount",
                 "channel",
                 "customer_phone",
+                "card_brand",
+                "card_last4",
                 "description",
                 "status",
                 "failure_reason",
@@ -75,7 +83,8 @@ async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
         shop=_shop(merchant),
         request=request.code if request else None,
         simulated=simulated,
-        simulated_phone=waiting and await simulator.is_waiting_for_phone(payment.id),
+        simulated_phone=waiting_for == "phone",
+        simulated_card=waiting_for == "card",
     )
 
 
@@ -162,10 +171,30 @@ async def get_receipt(payment_id: uuid.UUID, session: DbSession) -> Receipt:
 async def answer_simulated_phone(
     payment_id: uuid.UUID, data: PhoneAnswer, session: DbSession
 ) -> Receipt:
+    return await _answer(
+        payment_id, lambda: simulator.answer(payment_id, data.approve), session
+    )
+
+
+@router.post(
+    "/receipts/{payment_id}/simulated-card",
+    dependencies=[Depends(only_when_simulating)],
+)
+async def choose_simulated_card(
+    payment_id: uuid.UUID, data: CardAnswer, session: DbSession
+) -> Receipt:
+    return await _answer(
+        payment_id, lambda: simulator.choose_card(payment_id, data.card), session
+    )
+
+
+async def _answer(
+    payment_id: uuid.UUID, tell: Callable[[], Awaitable[None]], session: AsyncSession
+) -> Receipt:
     payment = await service.get_public_payment(payment_id, session)
     if payment.provider == simulator.SIMULATOR:
         await session.commit()
-        await simulator.answer(payment.id, data.approve)
+        await tell()
         # Settle it now instead of at the next regular check
         await service.check_payment(payment.id, payment.provider)
         payment = await service.get_public_payment(payment_id, session)
