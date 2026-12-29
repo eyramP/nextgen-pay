@@ -290,6 +290,16 @@ async def check_pending_payments() -> int:
     return len(due)
 
 
+async def under_way(provider: str, session: AsyncSession) -> dict[uuid.UUID, datetime]:
+    """Payments we wait to hear about, and when they began"""
+    rows = await session.exec(
+        select(Payment.id, Payment.created_at).where(
+            Payment.provider == provider, Payment.status == PaymentStatus.PENDING
+        )
+    )
+    return dict(rows.all())
+
+
 async def get_payment(
     merchant_id: uuid.UUID, payment_id: uuid.UUID, session: AsyncSession
 ) -> Payment:

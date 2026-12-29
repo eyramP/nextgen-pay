@@ -24,6 +24,7 @@ class Lock(IntEnum):
     CHECK_PAYMENTS = 1
     PAY_SHOPS = 2
     CHECK_PAYOUTS = 3
+    CHECK_MONEY = 4
 
 
 @asynccontextmanager

@@ -1,5 +1,6 @@
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import ScalarSelect, func
 from sqlalchemy.dialects.postgresql import insert
@@ -105,3 +106,38 @@ async def totals(session: AsyncSession) -> dict[AccountKind, int]:
         .group_by(LedgerAccount.kind)
     )
     return {kind: int(total) for kind, total in rows}
+
+
+async def providers(session: AsyncSession) -> list[str]:
+    """Those that ever held money for us"""
+    codes = await session.exec(
+        select(LedgerAccount.code).where(LedgerAccount.kind == AccountKind.PROVIDER)
+    )
+    return [code.removeprefix("provider:") for code in codes]
+
+
+async def held_by(
+    provider: str, until: datetime, session: AsyncSession
+) -> tuple[int, set[uuid.UUID]]:
+    """What a provider should hold, from what we had recorded at a moment.
+
+    Also the payments, refunds and payouts that we recorded since then.
+    """
+    earlier = LedgerTransaction.created_at < until
+    held, later = (
+        await session.exec(
+            select(
+                func.coalesce(func.sum(LedgerEntry.amount).filter(earlier), 0),
+                func.array_agg(LedgerTransaction.key).filter(~earlier),
+            )
+            .select_from(LedgerEntry)
+            .join(LedgerAccount, col(LedgerAccount.id) == col(LedgerEntry.account_id))
+            .join(
+                LedgerTransaction,
+                col(LedgerTransaction.id) == col(LedgerEntry.transaction_id),
+            )
+            .where(LedgerAccount.code == provider_account(provider).code)
+        )
+    ).one()
+    # Their keys are like refund:{id}:refunded
+    return int(held), {uuid.UUID(key.split(":")[1]) for key in later or []}

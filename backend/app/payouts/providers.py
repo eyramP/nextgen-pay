@@ -1,7 +1,9 @@
 """What a provider must be able to do to pay shops"""
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Protocol
 
@@ -36,6 +38,12 @@ class PayoutProvider(Protocol):
 
     async def check(self, reference: uuid.UUID) -> PayoutResult:
         """Where the payout stands now"""
+
+    async def moved(self, until: datetime, leaving_out: Collection[uuid.UUID]) -> int:
+        """Pesewas of payouts that it finished up to a moment, below zero.
+
+        For the daily check: without the payouts we leave out.
+        """
 
 
 def get_provider(name: str) -> PayoutProvider:

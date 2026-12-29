@@ -20,6 +20,7 @@ git tag `bank-final`; it uses a separate database.
 | `backend/app/auth` | People, sign-in and sessions |
 | `backend/app/merchants` | Businesses, their teams and what each role may do |
 | `backend/app/ledger` | The record of every pesewa. `make ledger` shows whether it balances |
+| `backend/app/moneycheck` | The daily check that providers hold as much as the ledger says |
 | `backend/app/payments` | Payments, and the simulator that stands in for the mobile money networks and the card company |
 | `backend/app/payouts` | Sending shops their money, and the simulator that stands in for the companies that do it |
 | `backend/app/staff` | Access for our own staff |
@@ -100,6 +101,13 @@ A changed payout account starts after 24 hours. `make payday` acts as if the nex
 come, so it uses the new account early when its 24 hours are over by then.
 
 An error is logged from 1 December while the next year has none.
+
+## The daily money check
+
+Each day from 6:00 am, Ghana time, we ask the providers how much money they hold and compare it with
+our ledger. Payments, refunds and payouts still under way are left out. A difference is logged as an
+error every day until it is solved, and `make ledger` shows it at any time. Nothing is corrected by
+itself and payouts go on, so a person has to find out what happened.
 
 ## Trying it on a phone
 

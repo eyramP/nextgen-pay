@@ -268,6 +268,16 @@ async def check_sent_refunds() -> int:
     return len(due)
 
 
+async def under_way(provider: str, session: AsyncSession) -> dict[uuid.UUID, datetime]:
+    """Refunds we wait to hear about, and when they began"""
+    rows = await session.exec(
+        select(Refund.id, Refund.created_at).where(
+            Refund.provider == provider, Refund.status == RefundStatus.SENDING
+        )
+    )
+    return dict(rows.all())
+
+
 async def list_refunds(payment_id: uuid.UUID, session: AsyncSession) -> list[Refund]:
     """Newest first"""
     refunds = await session.exec(

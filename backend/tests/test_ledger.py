@@ -51,8 +51,10 @@ async def test_a_sale_is_split_between_the_merchant_and_our_fee(db, shop, capsys
         AccountKind.MERCHANT: -98_05,
         AccountKind.FEES: -1_95,
     }
-    assert await show_ledger()
-    assert "GHS 98.05" in capsys.readouterr().out
+    # The simulator knows nothing about this made-up sale
+    assert not await show_ledger()
+    out = capsys.readouterr().out
+    assert "GHS 98.05" in out and "The ledger balances" in out
 
 
 async def test_an_unknown_merchant_has_nothing(db):

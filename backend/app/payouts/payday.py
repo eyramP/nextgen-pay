@@ -366,6 +366,16 @@ async def check_sent_payouts() -> int:
     return len(due)
 
 
+async def under_way(provider: str, session: AsyncSession) -> dict[uuid.UUID, datetime]:
+    """Payouts we wait to hear about, and when they began"""
+    rows = await session.exec(
+        select(Payout.id, Payout.created_at).where(
+            Payout.provider == provider, Payout.status == PayoutStatus.SENDING
+        )
+    )
+    return dict(rows.all())
+
+
 async def next_payout(merchant_id: uuid.UUID, session: AsyncSession) -> NextPayout:
     """The next payday, and what would go out if no more money came in"""
     day = await _next_payday(session)

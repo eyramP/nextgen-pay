@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     # When payouts go out, in Ghana time, and the least that is sent, in pesewas
     PAYOUT_HOUR: int = 7
     SMALLEST_PAYOUT: int = 10_00
+    # From when providers are asked each day how much they hold. An hour before payouts
+    MONEY_CHECK_HOUR: int = 6
     # Larger payouts wait until one of our staff has checked them
     CHECK_PAYOUTS_ABOVE: int = 20_000_00
     # In a new shop's first days this share of each payment is held for a while, in case

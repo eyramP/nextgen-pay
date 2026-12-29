@@ -1,6 +1,7 @@
 """What every payment provider must be able to do"""
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
@@ -86,6 +87,16 @@ class PaymentProvider(Protocol):
 
     async def check_refund(self, reference: uuid.UUID) -> RefundResult:
         """Where the refund stands now"""
+
+    async def moved(self, until: datetime, leaving_out: Collection[uuid.UUID]) -> int:
+        """Pesewas from customers, less refunds, that it finished up to a moment.
+
+        For the daily check: without the payments and refunds we leave out.
+        """
+
+
+# Those that can hold our money
+PROVIDERS = ["simulator"]
 
 
 def get_provider(name: str) -> PaymentProvider:

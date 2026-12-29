@@ -60,6 +60,12 @@ celery_app.conf.beat_schedule = {
         "schedule": 10.0,
         "options": {"expires": 10},
     },
+    # Looks at the clock itself too. The other rounds try again without an answer
+    "check-money": {
+        "task": "check_money",
+        "schedule": 600.0,
+        "options": {"expires": 600},
+    },
 }
 
 # Task arguments hold OTPs and ID images, so keep them out of events and Flower
@@ -69,6 +75,7 @@ celery_app.amqp.kwargsrepr_maxsize = 1
 celery_app.autodiscover_tasks(
     packages=[
         "backend.app.core.tasks",
+        "backend.app.moneycheck",
         "backend.app.payments",
         "backend.app.payouts",
     ],

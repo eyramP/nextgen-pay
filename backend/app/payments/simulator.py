@@ -8,15 +8,16 @@ The last two digits of a refund's amount can decide what happens to the refund.
 """
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
 from typing import Literal
 
-from sqlalchemy import BigInteger
+from sqlalchemy import BigInteger, func
 from sqlalchemy.dialects import postgresql as pg
 from sqlalchemy.dialects.postgresql import insert
-from sqlmodel import Column, Field, SQLModel, col, update
+from sqlmodel import Column, Field, SQLModel, col, select, update
 
 from backend.app.auth.models import utc_now
 from backend.app.core.db import async_session
@@ -194,6 +195,24 @@ class Simulator:
         if refund.failure:
             return RefundResult(RefundState.FAILED, reason=refund.failure)
         return RefundResult(RefundState.REFUNDED, amount=refund.amount)
+
+    async def moved(self, until: datetime, leaving_out: Collection[uuid.UUID]) -> int:
+        async with async_session() as session:
+            charged, refunded = [
+                int(
+                    (
+                        await session.exec(
+                            select(func.coalesce(func.sum(table.amount), 0)).where(
+                                col(table.failure).is_(None),
+                                table.answered_at <= until,
+                                col(table.reference).not_in(leaving_out),
+                            )
+                        )
+                    ).one()
+                )
+                for table in (SimulatorCharge, SimulatorRefund)
+            ]
+        return charged - refunded
 
 
 async def waiting_for(reference: uuid.UUID) -> Literal["phone", "card"] | None:

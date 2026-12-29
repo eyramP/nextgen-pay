@@ -7,13 +7,14 @@ same one, and is paid within a few seconds.
 
 import uuid
 import zlib
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import BigInteger
+from sqlalchemy import BigInteger, func
 from sqlalchemy.dialects import postgresql as pg
 from sqlalchemy.dialects.postgresql import insert
-from sqlmodel import Column, Field, SQLModel
+from sqlmodel import Column, Field, SQLModel, col, select
 
 from backend.app.auth.models import utc_now
 from backend.app.core.db import async_session
@@ -108,3 +109,14 @@ class SimulatedPayouts:
         if payout.failure:
             return PayoutResult(PayoutState.FAILED, reason=payout.failure)
         return PayoutResult(PayoutState.PAID, amount=payout.amount)
+
+    async def moved(self, until: datetime, leaving_out: Collection[uuid.UUID]) -> int:
+        async with async_session() as session:
+            paid = await session.exec(
+                select(func.coalesce(func.sum(SimulatorPayout.amount), 0)).where(
+                    col(SimulatorPayout.failure).is_(None),
+                    SimulatorPayout.answered_at <= until,
+                    col(SimulatorPayout.reference).not_in(leaving_out),
+                )
+            )
+        return -int(paid.one())
