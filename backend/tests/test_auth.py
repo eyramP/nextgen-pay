@@ -8,7 +8,12 @@ from sqlmodel import select, update
 from backend.app.auth.models import AccountStatus, User
 from backend.app.auth.utils import hash_otp, otp_matches
 from backend.app.core import rate_limit
-from backend.app.merchants.models import MerchantMember, MerchantRole
+from backend.app.merchants.models import (
+    Merchant,
+    MerchantKind,
+    MerchantMember,
+    MerchantRole,
+)
 from backend.tests.conftest import AUTH, PASSWORD, activated, client, log_in, sign_up
 
 EMAIL = "ama@example.com"
@@ -44,12 +49,46 @@ async def test_sign_up_ignores_roles_and_status(outbox, db):
             "first_name": "Ama",
             "last_name": "Mensah",
             "business_name": "Shop",
+            "kind": "individual",
             "staff_role": "admin",
             "status": "active",
         },
     )
     user = (await db.exec(select(User))).one()
     assert user.staff_role is None and user.status == AccountStatus.PENDING
+
+
+@pytest.mark.parametrize("kind", ["individual", "business"])
+async def test_everyone_starts_with_the_same_limits(db, kind):
+    r = await sign_up(
+        EMAIL, kind=kind, payment_limit=10_000_00, daily_limit=100_000_00, fee_bps=0
+    )
+    assert r.status_code == 202
+    merchant = (await db.exec(select(Merchant))).one()
+    assert merchant.kind == MerchantKind(kind)
+    assert (merchant.payment_limit, merchant.daily_limit) == (1_000_00, 5_000_00)
+    assert merchant.fee_bps == 195
+
+
+async def test_a_business_cannot_take_more_before_it_is_checked(outbox):
+    await sign_up(EMAIL, kind="business")
+    await client().post(f"{AUTH}/activate", json={"token": outbox[-1].token})
+    ama = await log_in(outbox, EMAIL)
+    shop = (await ama.get(f"{AUTH}/me")).json()["merchants"][0]["merchant_id"]
+    order = {"amount": 1_000_01, "channel": "mtn", "customer_phone": "0244123456"}
+    r = await ama.post(
+        f"/api/v1/merchants/{shop}/payments",
+        json=order,
+        headers={"Idempotency-Key": "too-much-1"},
+    )
+    assert r.status_code == 422
+    assert "GHS 1,000.00" in r.json()["detail"]["message"]
+
+
+@pytest.mark.parametrize("kind", [None, "", "bank", "BUSINESS"])
+async def test_sign_up_needs_a_known_kind(db, kind):
+    assert (await sign_up(EMAIL, kind=kind)).status_code == 422
+    assert (await db.scalar(text("select count(*) from merchant"))) == 0
 
 
 async def test_sign_up_does_not_reveal_a_known_email(ama, outbox, db):

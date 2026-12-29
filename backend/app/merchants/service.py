@@ -6,7 +6,8 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.merchants.models import Merchant, MerchantKind, MerchantMember
 
-# Placeholders until the business agrees its real terms. Amounts are pesewas
+# Placeholders until the business agrees its real terms. Amounts are pesewas.
+# The business limits are only for a business that our staff have checked
 FEE_BPS = 195
 LIMITS = {
     MerchantKind.INDIVIDUAL: {"payment_limit": 1_000_00, "daily_limit": 5_000_00},
@@ -26,13 +27,13 @@ def random_code(length: int) -> str:
 def new_merchant(
     business_name: str, kind: MerchantKind = MerchantKind.INDIVIDUAL
 ) -> Merchant:
-    """Everyone starts with the lower limits until their business is checked"""
+    """Whatever kind they say they are, everyone starts with the lower limits"""
     return Merchant(
         code=random_code(CODE_LENGTH),
         business_name=business_name,
         kind=kind,
         fee_bps=FEE_BPS,
-        **LIMITS[kind],
+        **LIMITS[MerchantKind.INDIVIDUAL],
     )
 
 

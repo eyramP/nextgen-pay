@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
 import { AuthForm, Field } from "@/components/auth-form";
+import { Choice } from "@/components/choice";
 import { buttonVariants } from "@/components/ui/button";
 import { ApiError, get, postFor } from "@/lib/api";
 import {
@@ -159,22 +160,16 @@ function Form({ shop, request, last }: To & { last?: Order }) {
         <legend className="mb-2 text-sm font-medium">Pay with</legend>
         <div className="grid grid-cols-2 gap-2">
           {Object.entries(CHANNELS).map(([value, name]) => (
-            <label
+            <Choice
               key={value}
-              className="flex min-h-14 cursor-pointer items-center justify-center rounded-lg border border-input px-2 text-center text-sm font-medium has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+              name="channel"
+              value={value}
+              defaultChecked={(last?.channel ?? "mtn") === value}
+              ref={showChannel}
+              onChange={() => setChannel(value)}
             >
-              <input
-                type="radio"
-                name="channel"
-                value={value}
-                required
-                defaultChecked={(last?.channel ?? "mtn") === value}
-                ref={showChannel}
-                onChange={() => setChannel(value)}
-                className="sr-only"
-              />
               {name}
-            </label>
+            </Choice>
           ))}
         </div>
       </fieldset>

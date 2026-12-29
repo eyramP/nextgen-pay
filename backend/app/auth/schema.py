@@ -12,7 +12,7 @@ from pydantic import (
 )
 
 from backend.app.auth.models import StaffRole
-from backend.app.merchants.models import MerchantRole
+from backend.app.merchants.models import MerchantKind, MerchantRole
 from backend.app.merchants.permissions import ROLE_PERMISSIONS, Permission
 
 # Lower case, so Ama@example.com and ama@example.com are one account
@@ -33,6 +33,8 @@ class SignUp(BaseModel):
     business_name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)
     ]
+    # Only what they say. It gives nothing until our staff have checked it
+    kind: MerchantKind
 
 
 class EmailOnly(BaseModel):

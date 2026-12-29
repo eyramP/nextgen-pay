@@ -8,6 +8,7 @@ import {
   PageTitle,
   TextLink,
 } from "@/components/auth-form";
+import { Choice } from "@/components/choice";
 import { post } from "@/lib/api";
 
 import { ResendLink } from "../activate/resend-link";
@@ -38,6 +39,24 @@ export function SignUpForm() {
           setEmail(fields.email);
         }}
       >
+        <fieldset className="group flex flex-col gap-2">
+          <legend className="mb-2 text-sm font-medium">Who is it for?</legend>
+          <div className="grid grid-cols-2 gap-2">
+            <Choice name="kind" value="individual">
+              Just me
+            </Choice>
+            <Choice name="kind" value="business" aria-describedby="limits">
+              Registered business
+            </Choice>
+          </div>
+          <p
+            id="limits"
+            className="hidden text-sm text-muted-foreground group-has-[[value=business]:checked]:block"
+          >
+            You start with the same limits as everyone. Higher limits come after
+            we have checked your business.
+          </p>
+        </fieldset>
         <Field
           label="Business name"
           name="business_name"

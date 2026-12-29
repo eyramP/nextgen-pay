@@ -68,6 +68,7 @@ def test_passwords_do_not_appear_when_printed():
         first_name="A",
         last_name="B",
         business_name="Shop",
+        kind="individual",
     )
     assert "my-secret-password" not in repr(data)
 

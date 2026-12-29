@@ -75,7 +75,7 @@ async def sign_up(data: SignUp, session: AsyncSession) -> None:
         # Hashed first, so both cases take about as long
         hashed_password=hash_password(data.password.get_secret_value()),
     )
-    merchant = new_merchant(data.business_name)
+    merchant = new_merchant(data.business_name, data.kind)
     session.add_all([user, merchant])
     try:
         await session.flush()

@@ -94,7 +94,7 @@ def client(ip: str = "10.0.0.1") -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=transport, base_url="http://api.test")
 
 
-async def sign_up(email: str, business: str = "Ama's Shop", ip: str = "10.0.0.1"):
+async def sign_up(email: str, business: str = "Ama's Shop", ip: str = "10.0.0.1", **more):
     return await client(ip).post(
         f"{AUTH}/sign-up",
         json={
@@ -103,7 +103,9 @@ async def sign_up(email: str, business: str = "Ama's Shop", ip: str = "10.0.0.1"
             "first_name": "Ama",
             "last_name": "Mensah",
             "business_name": business,
-        },
+            "kind": "individual",
+        }
+        | more,
     )
 
 
