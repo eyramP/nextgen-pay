@@ -1,12 +1,12 @@
 "use client";
 
-import { House, QrCode } from "lucide-react";
+import { House, QrCode, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// Payments is added when its page is built
 const PAGES = [
   { href: "/dashboard", name: "Home", Icon: House },
+  { href: "/dashboard/payments", name: "Payments", Icon: ReceiptText },
   { href: "/dashboard/get-paid", name: "Get paid", Icon: QrCode },
 ] as const;
 

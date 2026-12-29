@@ -6,7 +6,7 @@ from sqlmodel import select, update
 
 from backend.app.auth.models import utc_now
 from backend.app.merchants.models import MerchantMember, MerchantRole
-from backend.app.payments.models import Payment
+from backend.app.payments.models import Payment, PaymentStatus
 from backend.app.payments.periods import Period, day_range, month_range, period_range
 from backend.tests.conftest import AUTH, activated, client, log_in
 from backend.tests.test_payments import later, pay
@@ -215,3 +215,57 @@ async def test_one_day(ama, shop, db):
 async def test_a_day_that_makes_no_sense(ama, shop, day):
     r = await ama.get(f"{shop}/home", params={"day": day})
     assert r.status_code == 422
+
+
+async def ids(who, shop, **params) -> list[str]:
+    r = await who.get(f"{shop}/payments", params=params)
+    assert r.status_code == 200, r.text
+    return [p["id"] for p in r.json()["payments"]]
+
+
+async def test_the_list_and_home_agree_on_a_period(ama, shop, db):
+    first = utc_now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    # Asked for in last month, but paid in this one
+    late = await pay_on(ama, shop, db, 10_00, first)
+    before = await pay_on(ama, shop, db, 70_00, first - timedelta(microseconds=1))
+    waiting = (await pay(ama, shop, 5_00)).json()["id"]
+
+    assert set(await ids(ama, shop)) == {waiting, late, before}
+    assert await ids(ama, shop, period="this_month") == [waiting, late]
+    assert await ids(ama, shop, period="last_month") == [before]
+    for period in Period:
+        shown = (await home(ama, shop, period.value))["payments"]
+        assert set(await ids(ama, shop, period=period.value)) == {
+            p["id"] for p in shown
+        }
+
+
+async def test_the_list_by_status(ama, shop, db):
+    paid = (await pay(ama, shop, 1_00)).json()["id"]
+    failed = (await pay(ama, shop, 2_00, phone="0244120001")).json()["id"]
+    await later(db, 10)
+    waiting = (await pay(ama, shop, 3_00)).json()["id"]
+    assert await ids(ama, shop, status="paid") == [paid]
+    assert await ids(ama, shop, status="failed") == [failed]
+    assert await ids(ama, shop, status="pending") == [waiting]
+    assert await ids(ama, shop, status="paid", period="last_month") == []
+    for wrong in ({"status": "lost"}, {"period": "yesterday"}):
+        r = await ama.get(f"{shop}/payments", params=wrong)
+        assert r.status_code == 422
+
+
+async def test_paging_while_payments_arrive_and_change(ama, shop, db):
+    """The last one seen no longer fits the filter, and new ones came in"""
+    made = [(await pay(ama, shop, 1_00 + i)).json()["id"] for i in range(5)]
+    params = {"limit": 2, "status": "pending"}
+    page = (await ama.get(f"{shop}/payments", params=params)).json()
+    assert [p["id"] for p in page["payments"]] == [made[4], made[3]]
+
+    await db.exec(
+        update(Payment)
+        .where(Payment.id == uuid.UUID(made[3]))
+        .values(status=PaymentStatus.FAILED, completed_at=utc_now())
+    )
+    await db.commit()
+    await pay(ama, shop, 9_00)
+    assert await ids(ama, shop, **params, before=page["next"]) == [made[2], made[1]]

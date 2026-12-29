@@ -20,6 +20,7 @@ import {
 import type { Me } from "@/lib/session";
 import { usePolling } from "@/lib/use-polling";
 
+import { Choices } from "./choices";
 import { PaymentRow } from "./payment-row";
 import { SalesCalendar } from "./sales-calendar";
 import { SoundSwitch } from "./sound-switch";
@@ -158,19 +159,13 @@ export function LiveHome({
         </div>
       ) : (
         <>
-          <div role="group" aria-label="Period" className="grid grid-cols-4 gap-2 sm:flex">
-            {Object.entries(PERIODS).map(([value, name]) => (
-              <Button
-                key={value}
-                variant={view === value ? "default" : "outline"}
-                aria-pressed={view === value}
-                className="h-auto min-h-11 px-2 text-sm whitespace-normal sm:px-4"
-                onClick={() => choose(value)}
-              >
-                {name}
-              </Button>
-            ))}
-          </div>
+          <Choices
+            label="Period"
+            options={PERIODS}
+            chosen={view}
+            onChoose={choose}
+            className="grid grid-cols-4 sm:flex"
+          />
 
           <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg bg-card p-5 text-card-foreground">
             <div>
@@ -216,6 +211,12 @@ export function LiveHome({
                   No payments {home.day ? "on this day" : "in this period"}.
                 </p>
               )}
+              <Link
+                href="/dashboard/payments"
+                className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+              >
+                See all payments
+              </Link>
             </div>
           )}
           {home.newest_paid && (

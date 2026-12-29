@@ -37,6 +37,8 @@ NOT_SENT_AFTER = timedelta(minutes=1)
 CHECK_BATCH = 50
 CHECKS_AT_ONCE = 5
 HOME_PAYMENTS = 10
+# When it finished, or started while it is still waiting
+MOMENT = func.coalesce(Payment.completed_at, Payment.created_at)
 
 
 def _next_check(created_at: datetime, now: datetime) -> datetime:
@@ -282,7 +284,6 @@ async def home(
     A payment belongs to the day it was paid, not the day it was asked for.
     """
     now = utc_now()
-    moment = func.coalesce(Payment.completed_at, Payment.created_at)
     start, end = day_range(day) if day else period_range(period, now)
     if day or period == Period.LAST_MONTH:
         month, next_month = month_range(start.date())
@@ -290,8 +291,8 @@ async def home(
         month, next_month = month_range(now.date())
     mine = Payment.merchant_id == merchant_id
     paid = Payment.status == PaymentStatus.PAID
-    in_period = and_(mine, moment >= start, moment < end)
-    latest_first = (moment.desc(), col(Payment.id).desc())
+    in_period = and_(mine, MOMENT >= start, MOMENT < end)
+    latest_first = (MOMENT.desc(), col(Payment.id).desc())
 
     total, count = (
         await session.exec(
@@ -306,10 +307,10 @@ async def home(
     newest = await session.exec(
         select(Payment).where(mine, paid).order_by(*latest_first).limit(1)
     )
-    paid_on = cast(func.timezone("UTC", moment), Date)
+    paid_on = cast(func.timezone("UTC", MOMENT), Date)
     days = await session.exec(
         select(paid_on, func.sum(Payment.amount))
-        .where(mine, paid, moment >= month, moment < next_month)
+        .where(mine, paid, MOMENT >= month, MOMENT < next_month)
         .group_by(paid_on)
         .order_by(paid_on)
     )
@@ -330,11 +331,23 @@ async def list_payments(
     merchant_id: uuid.UUID,
     limit: int,
     before: uuid.UUID | None,
+    period: Period | None,
+    status: PaymentStatus | None,
     session: AsyncSession,
 ) -> tuple[list[Payment], uuid.UUID | None]:
-    """Newest first. Also returns where the next page starts, if there is one."""
+    """Newest first. Also returns where the next page starts, if there is one.
+
+    In the order they were started, which never changes, so nobody misses one or
+    sees one twice while going through the pages.
+    """
     newest_first = tuple_(col(Payment.created_at), col(Payment.id))
     query = select(Payment).where(Payment.merchant_id == merchant_id)
+    if period:
+        # The same payments as on the first page
+        start, end = period_range(period, utc_now())
+        query = query.where(MOMENT >= start, MOMENT < end)
+    if status:
+        query = query.where(Payment.status == status)
     if before:
         last = await get_payment(merchant_id, before, session)
         query = query.where(newest_first < tuple_(last.created_at, last.id))

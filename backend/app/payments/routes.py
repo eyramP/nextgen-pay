@@ -12,7 +12,7 @@ from backend.app.merchants.models import MerchantMember
 from backend.app.merchants.permissions import Permission
 from backend.app.payments import requests, service
 from backend.app.payments.limits import OverLimit
-from backend.app.payments.models import AmountRequest, RequestStatus
+from backend.app.payments.models import AmountRequest, PaymentStatus, RequestStatus
 from backend.app.payments.periods import Period
 from backend.app.payments.schema import (
     AmountRequestList,
@@ -78,9 +78,11 @@ async def list_payments(
     session: DbSession,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     before: uuid.UUID | None = None,
+    period: Period | None = None,
+    status: PaymentStatus | None = None,
 ) -> PaymentPage:
     payments, next = await service.list_payments(
-        member.merchant_id, limit, before, session
+        member.merchant_id, limit, before, period, status, session
     )
     return PaymentPage(
         payments=[

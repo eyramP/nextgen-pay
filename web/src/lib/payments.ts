@@ -24,6 +24,46 @@ export const PERIODS = {
 
 export type Period = keyof typeof PERIODS;
 
+export const STATUSES = { paid: "Paid", pending: "Waiting", failed: "Not paid" };
+
+export type Status = keyof typeof STATUSES;
+
+export type PaymentPage = {
+  payments: Payment[];
+  /** Send this as before to get the next page */
+  next: string | null;
+};
+
+export const PAGE_SIZE = 25;
+
+export function paymentsPath({
+  shop,
+  ...filter
+}: {
+  shop: string;
+  period?: Period;
+  status?: Status;
+  limit?: number;
+  before?: string | null;
+}) {
+  const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
+  for (const [name, value] of Object.entries(filter)) {
+    if (value) query.set(name, String(value));
+  }
+  return `/merchants/${shop}/payments?${query}`;
+}
+
+/** The latest payments, followed by the older ones that were loaded before */
+export function withLatest(shown: PaymentPage, latest: PaymentPage): PaymentPage {
+  const last = shown.payments.findIndex((p) => p.id === latest.payments.at(-1)?.id);
+  // Without an overlap there may be some in between, so start over from the latest
+  if (!latest.next || last < 0 || last === shown.payments.length - 1) return latest;
+  return {
+    payments: [...latest.payments, ...shown.payments.slice(last + 1)],
+    next: shown.next,
+  };
+}
+
 /** What Home shows: a period, or one day like 2026-12-29 */
 export type View = string;
 
