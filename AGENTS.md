@@ -14,4 +14,7 @@
 - **Simulated payments** are always labelled as simulated.
 - **Web**: read the guides in `web/node_modules/next/dist/docs` first; this Next.js differs from
   older ones. Screens work on a phone, with tap targets of at least 40px.
+- **Look**: "Susu card", in teal `#096c6c` and white, set in `web/src/app/globals.css`. Use the
+  colour names and `teal-50` to `teal-900` there, never new hex values. Text on white needs
+  `teal-500` or darker. Days fill in like a susu card. Light and dark mode follow the device.
 - **Done** means `make test` and `make lint` pass, and the screens were tried in a browser.

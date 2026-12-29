@@ -18,7 +18,7 @@ export function PageTitle({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
       {children && <p className="text-muted-foreground">{children}</p>}
     </div>
   );
@@ -28,7 +28,7 @@ export function TextLink(props: ComponentProps<typeof Link>) {
   return (
     <Link
       {...props}
-      className="inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+      className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
     />
   );
 }
