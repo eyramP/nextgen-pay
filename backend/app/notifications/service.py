@@ -1,4 +1,5 @@
-"""Telling a shop's team what happened, on the devices where they asked for it.
+"""Telling a shop's team, or a customer, what happened on the devices where they asked
+for it.
 
 It comes on top of the app and the emails. A message that isn't sent changes nothing
 else, so nothing here raises after money has moved.
@@ -8,7 +9,7 @@ import uuid
 from dataclasses import dataclass
 from enum import Enum
 
-from sqlalchemy import exists
+from sqlalchemy import Select, exists
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -22,11 +23,12 @@ from backend.app.core.money import cedis
 from backend.app.merchants.models import MerchantMember, MerchantRole
 from backend.app.merchants.permissions import ROLE_PERMISSIONS, Permission
 from backend.app.notifications import firebase
-from backend.app.notifications.models import Device, Kind, SwitchedOff
+from backend.app.notifications.models import Device, Follower, Kind, SwitchedOff
 
 logger = get_logger()
 
 DEVICES_PER_PERSON = 10
+DEVICES_PER_PAYMENT = 5
 
 # Who hears about each kind, in the order of the page: those who may do this
 AUDIENCE = {
@@ -47,11 +49,15 @@ class Event(str, Enum):
     PAYOUT_WAITING = "payout_waiting"
     ACCOUNT_CHANGED = "account_changed"
     REFUND_FAILED = "refund_failed"
+    # For the customer
+    YOU_PAID = "you_paid"
+    NOT_PAID = "not_paid"
+    YOU_GOT_BACK = "you_got_back"
 
 
 @dataclass(frozen=True)
 class News:
-    kind: Kind
+    kind: Kind | None  # None for the customer
     title: str
     body: str
     path: str
@@ -89,7 +95,16 @@ NEWS = {
         "The money is back in your balance.",
         "/dashboard",
     ),
+    Event.YOU_PAID: News(None, "You paid {amount}", "", "/receipt/{to}"),
+    Event.NOT_PAID: News(
+        None,
+        "Your payment of {amount} didn't go through",
+        "You haven't been charged.",
+        "/receipt/{to}",
+    ),
+    Event.YOU_GOT_BACK: News(None, "You got {amount} back", "", "/receipt/{to}"),
 }
+CUSTOMER_EVENTS = [event for event, news in NEWS.items() if news.kind is None]
 SIMULATED = "Simulated. No real money moved."
 
 
@@ -109,13 +124,16 @@ def switched_on() -> bool:
 
 def notify(
     event: Event,
-    merchant_id: uuid.UUID,
+    to: uuid.UUID,
     about: uuid.UUID,
     amount: int = 0,
     *,
     simulated: bool,
 ) -> None:
-    """Tell the team in the background. Call it once the change is saved."""
+    """Tell the team of a shop, or who follows a payment, in the background.
+
+    Call it once the change is saved. The same event about the same thing shows once.
+    """
     if not switched_on():
         return
     from backend.app.notifications.tasks import send_notification_task
@@ -124,7 +142,7 @@ def notify(
         send_notification_task.apply_async(
             kwargs={
                 "event": event.value,
-                "merchant_id": str(merchant_id),
+                "to": str(to),
                 "about": str(about),
                 "amount": amount,
                 "simulated": simulated,
@@ -138,40 +156,43 @@ def notify(
 
 
 async def deliver(
-    event: str, merchant_id: str, about: str, amount: int, simulated: bool
+    event: str, to: str, about: str, amount: int, simulated: bool
 ) -> None:
     """Runs in the background. Never raises: nobody waits for this."""
     try:
-        await _deliver(
-            Event(event), uuid.UUID(merchant_id), uuid.UUID(about), amount, simulated
-        )
+        await _deliver(Event(event), uuid.UUID(to), uuid.UUID(about), amount, simulated)
     except Exception as e:
         # Only the kind of error, because the rest can hold a device or our key
         logger.error(f"No notification of {event} {about}: {type(e).__name__}")
 
 
 async def _deliver(
-    event: Event, merchant_id: uuid.UUID, about: uuid.UUID, amount: int, simulated: bool
+    event: Event, to: uuid.UUID, about: uuid.UUID, amount: int, simulated: bool
 ) -> None:
     news = NEWS[event]
     async with async_session() as session:
-        devices = await _listeners(news.kind, merchant_id, session)
+        devices = (
+            await _listeners(news.kind, to, session)
+            if news.kind
+            else await _followers(to, session)
+        )
     if not devices:
         return
     gone = await firebase.send(
         firebase.Message(
             title=news.title.format(amount=cedis(amount)),
             body=" ".join(filter(None, (news.body, SIMULATED if simulated else ""))),
-            path=news.path,
+            path=news.path.format(to=to),
             tag=f"{event.value}:{about}",
         ),
         devices,
     )
     if gone:
         async with async_session() as session:
-            await session.exec(
-                delete(Device).where(col(Device.installation_id).in_(gone))
-            )
+            for table in (Device, Follower):
+                await session.exec(
+                    delete(table).where(col(table.installation_id).in_(gone))
+                )
             await session.commit()
 
 
@@ -204,6 +225,18 @@ async def _listeners(
     return list((await session.exec(query)).all())
 
 
+async def _followers(payment_id: uuid.UUID, session: AsyncSession) -> list[str]:
+    devices = await session.exec(
+        select(Follower.installation_id).where(Follower.payment_id == payment_id)
+    )
+    return list(devices.all())
+
+
+def _check_switched_on() -> None:
+    if not switched_on():
+        raise api_error(503, "Notifications are not switched on yet")
+
+
 async def register(
     user_id: uuid.UUID,
     session_id: uuid.UUID,
@@ -211,8 +244,7 @@ async def register(
     session: AsyncSession,
 ) -> None:
     """Also when this browser opens the dashboard again. Safe to repeat."""
-    if not switched_on():
-        raise api_error(503, "Notifications are not switched on yet")
+    _check_switched_on()
     # The browser may have been someone else's before
     details = {"user_id": user_id, "session_id": session_id, "seen_at": utc_now()}
     await session.exec(
@@ -249,6 +281,52 @@ async def forget(
 async def forget_sessions(ids: list[uuid.UUID], session: AsyncSession) -> None:
     """When people sign out. The caller commits."""
     await session.exec(delete(Device).where(col(Device.session_id).in_(ids)))
+
+
+async def follow(
+    payment_id: uuid.UUID, installation_id: str, session: AsyncSession
+) -> None:
+    """For a customer, about this payment only. Safe to repeat."""
+    _check_switched_on()
+    details = {"created_at": utc_now()}
+    await session.exec(
+        insert(Follower)
+        .values(payment_id=payment_id, installation_id=installation_id, **details)
+        .on_conflict_do_update(
+            index_elements=["payment_id", "installation_id"], set_=details
+        )
+    )
+    newest = (
+        select(Follower.installation_id)
+        .where(Follower.payment_id == payment_id)
+        .order_by(col(Follower.created_at).desc())
+        .limit(DEVICES_PER_PAYMENT)
+    )
+    await session.exec(
+        delete(Follower).where(
+            col(Follower.payment_id) == payment_id,
+            col(Follower.installation_id).not_in(newest),
+        )
+    )
+    await session.commit()
+
+
+async def unfollow(
+    payment_id: uuid.UUID, installation_id: str, session: AsyncSession
+) -> None:
+    await session.exec(
+        delete(Follower).where(
+            col(Follower.payment_id) == payment_id,
+            col(Follower.installation_id) == installation_id,
+        )
+    )
+    await session.commit()
+
+
+async def forget_followers(finished: Select, session: AsyncSession) -> None:
+    """Of the payments whose ids this query gives"""
+    await session.exec(delete(Follower).where(col(Follower.payment_id).in_(finished)))
+    await session.commit()
 
 
 def kinds_for(member: MerchantMember) -> list[Kind]:

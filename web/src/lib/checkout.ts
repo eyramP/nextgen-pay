@@ -28,6 +28,8 @@ export type Receipt = {
   completed_at: string | null;
   /** Only those that have arrived, newest first */
   refunds: { amount: number; completed_at: string }[];
+  /** Something new can still happen, so it is worth hearing about */
+  can_change: boolean;
   simulated: boolean;
   simulated_phone: boolean;
   /** Still has to choose a card on the simulated card page */

@@ -8,11 +8,14 @@ from fastapi import APIRouter, Depends, Path, Request, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.auth.deps import DbSession
+from backend.app.auth.schema import Message
 from backend.app.core.config import settings
 from backend.app.core.errors import api_error
-from backend.app.core.rate_limit import visitor_id
+from backend.app.core.rate_limit import limit_follows, visitor_id
 from backend.app.merchants.models import Merchant
 from backend.app.merchants.service import get_by_code, get_merchant
+from backend.app.notifications import service as notifications
+from backend.app.notifications.schema import Installation
 from backend.app.payments import refunds, requests, service, simulator
 from backend.app.payments.limits import OverLimit
 from backend.app.payments.models import (
@@ -64,11 +67,10 @@ async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
         AmountRequest, payment.request_id
     )
     simulated = payment.provider == simulator.SIMULATOR
+    made = await refunds.list_refunds(payment.id, session) if payment.refunded else []
     refunded = [
         ReceiptRefund(amount=r.amount, completed_at=r.completed_at)
-        for r in (
-            await refunds.list_refunds(payment.id, session) if payment.refunded else []
-        )
+        for r in made
         if r.status == RefundStatus.REFUNDED and r.completed_at
     ]
     await session.commit()  # frees the connection before the simulator needs one
@@ -96,6 +98,7 @@ async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
         shop=_shop(merchant),
         request=request.code if request else None,
         refunds=refunded,
+        can_change=refunds.can_change(payment, made),
         simulated=simulated,
         simulated_phone=waiting_for == "phone",
         simulated_card=waiting_for == "card",
@@ -176,6 +179,27 @@ async def get_receipt(payment_id: uuid.UUID, session: DbSession) -> Receipt:
     return await _receipt(
         await service.get_public_payment(payment_id, session), session
     )
+
+
+@router.post("/receipts/{payment_id}/followers")
+async def follow_payment(
+    payment_id: uuid.UUID, data: Installation, request: Request, session: DbSession
+) -> Message:
+    payment = await service.get_public_payment(payment_id, session)
+    await limit_follows(visitor_id(request), payment.merchant_id)
+    made = await refunds.list_refunds(payment.id, session)
+    if not refunds.can_change(payment, made):
+        raise api_error(409, "Nothing more will happen to this payment")
+    await notifications.follow(payment.id, data.installation_id, session)
+    return Message(message="We will tell you about this payment")
+
+
+@router.post("/receipts/{payment_id}/followers/forget")
+async def unfollow_payment(
+    payment_id: uuid.UUID, data: Installation, session: DbSession
+) -> Message:
+    await notifications.unfollow(payment_id, data.installation_id, session)
+    return Message(message="We won't tell you about this payment any more")
 
 
 @router.post(

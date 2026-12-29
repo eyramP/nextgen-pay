@@ -117,6 +117,8 @@ class Receipt(BaseModel):
     completed_at: datetime | None
     # Only those that have arrived, newest first
     refunds: list[ReceiptRefund]
+    # Something new can still happen, so it is worth hearing about
+    can_change: bool
     simulated: bool
     # Show the simulated phone, with Approve and Decline
     simulated_phone: bool

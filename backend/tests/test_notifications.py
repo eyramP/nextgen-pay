@@ -9,8 +9,6 @@ from urllib.parse import parse_qs
 import httpx
 import jwt
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 from loguru import logger
 from sqlmodel import select, update
 
@@ -33,7 +31,14 @@ from backend.app.payments.providers import (
 from backend.app.payouts import payday
 from backend.app.payouts.models import PayoutFailure
 from backend.app.payouts.providers import PayoutResult, PayoutState
-from backend.tests.conftest import AUTH, activated, client, log_in
+from backend.tests.conftest import (
+    AUTH,
+    FIREBASE_KEYS,
+    Pushed,
+    activated,
+    client,
+    log_in,
+)
 from backend.tests.test_change_account import OTHER
 from backend.tests.test_payments import later, pay
 from backend.tests.test_payout_account import add, set_role
@@ -41,65 +46,7 @@ from backend.tests.test_payouts import sell
 from backend.tests.test_refunds import refund
 
 API = "/api/v1/notifications"
-PRIVATE_KEY = (
-    rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    .private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.PKCS8,
-        serialization.NoEncryption(),
-    )
-    .decode()
-)
-KEYS = {
-    "FIREBASE_PROJECT_ID": "test-project",
-    "FIREBASE_API_KEY": "public-key",
-    "FIREBASE_APP_ID": "public-app",
-    "FIREBASE_SENDER_ID": "123",
-    "FIREBASE_VAPID_KEY": "public-vapid",
-    "FIREBASE_CLIENT_EMAIL": "sender@test-project.example",
-    # As it is in a settings file, on one line
-    "FIREBASE_PRIVATE_KEY": PRIVATE_KEY.replace("\n", "\\n"),
-}
-
-
-class Pushed(list):
-    """What Firebase was asked to send, as (device, message)"""
-
-    async def settle(self, waiting) -> None:
-        jobs, waiting[:] = waiting[:], []
-        for kwargs in jobs:
-            await service.deliver(**json.loads(json.dumps(kwargs)))
-
-    @property
-    def titles(self) -> list[str]:
-        return [message.title for _, message in self]
-
-
-@pytest.fixture
-def queue(monkeypatch) -> list[dict]:
-    """Jobs for the background, not done yet"""
-    for name, value in KEYS.items():
-        monkeypatch.setattr(settings, name, value)
-    waiting: list[dict] = []
-    monkeypatch.setattr(
-        send_notification_task,
-        "apply_async",
-        lambda kwargs, **_: waiting.append(kwargs),
-    )
-    return waiting
-
-
-@pytest.fixture
-def pushed(queue, monkeypatch) -> Pushed:
-    sent = Pushed()
-    sent.gone = set()
-
-    async def send(message, devices):
-        sent.extend((token, message) for token in devices)
-        return sent.gone & set(devices)
-
-    monkeypatch.setattr(firebase, "send", send)
-    return sent
+TEAM_EVENTS = [e for e in service.Event if e not in service.CUSTOMER_EVENTS]
 
 
 async def turn_on(who, token="phone-1" + "x" * 20):
@@ -136,7 +83,7 @@ async def test_the_browser_gets_only_public_values(queue):
     assert "PRIVATE" not in r.text and "sender@" not in r.text
 
 
-@pytest.mark.parametrize("missing", KEYS)
+@pytest.mark.parametrize("missing", FIREBASE_KEYS)
 async def test_off_unless_every_key_is_there(
     ama, shop, db, queue, monkeypatch, missing
 ):
@@ -180,7 +127,7 @@ async def test_only_paid_payments(ama, shop, db, pushed, queue):
     await turn_on(ama)
     await pay(ama, shop, phone="0244120001")
     await later(db, 10)
-    assert queue == []
+    assert "payment_received" not in [job["event"] for job in queue]
 
 
 async def test_registering_again_changes_nothing(ama, shop, db, pushed, queue):
@@ -237,7 +184,7 @@ async def test_each_role_hears_its_own_kinds(ama, shop, db, pushed, queue, role)
     r = await ama.get(f"{shop}/notifications")
     assert {k["kind"] for k in r.json()["kinds"]} == HEARS[role]
     heard = set()
-    for event in service.Event:
+    for event in TEAM_EVENTS:
         service.notify(event, merchant, uuid.uuid4(), 5_00, simulated=True)
         await pushed.settle(queue)
         if pushed:
@@ -509,7 +456,7 @@ async def test_nothing_private_is_sent_or_logged(ama, shop, outbox, db, pushed, 
         await sale(ama, shop, db)
         jobs = json.dumps(queue)
         merchant = uuid.UUID(shop.rsplit("/", 1)[1])
-        for event in service.Event:
+        for event in TEAM_EVENTS:
             service.notify(event, merchant, uuid.uuid4(), 5_00, simulated=True)
         pushed.gone = {phone}
         await pushed.settle(queue)
@@ -525,7 +472,7 @@ async def test_nothing_private_is_sent_or_logged(ama, shop, outbox, db, pushed, 
 async def test_real_ones_do_not_say_simulated(ama, shop, pushed, queue):
     await turn_on(ama)
     merchant = uuid.UUID(shop.rsplit("/", 1)[1])
-    for event in service.Event:
+    for event in TEAM_EVENTS:
         service.notify(event, merchant, uuid.uuid4(), 5_00, simulated=False)
     await pushed.settle(queue)
     assert pushed and not any("imulated" in m.title + m.body for _, m in pushed)
@@ -598,7 +545,7 @@ async def test_what_firebase_receives(google):
     claims = jwt.decode(
         form["assertion"][0], options={"verify_signature": False}, algorithms=["RS256"]
     )
-    assert claims["iss"] == KEYS["FIREBASE_CLIENT_EMAIL"]
+    assert claims["iss"] == FIREBASE_KEYS["FIREBASE_CLIENT_EMAIL"]
     assert claims["aud"] == "https://oauth2.googleapis.com/token"
     assert claims["scope"].endswith("firebase.messaging")
     for request in sends:

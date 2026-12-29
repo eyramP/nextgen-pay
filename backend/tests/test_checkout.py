@@ -95,6 +95,7 @@ async def test_the_receipt_keeps_the_shops_business_private(code):
         "created_at",
         "completed_at",
         "refunds",
+        "can_change",
         "simulated",
         "simulated_phone",
         "simulated_card",

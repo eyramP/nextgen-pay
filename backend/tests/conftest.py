@@ -10,6 +10,7 @@ os.environ["WEB_BASE_URL"] = "http://web.test"
 os.environ["MAIL_FROM"] = "test@example.com"
 os.environ["SUPPORT_EMAIL"] = "help@example.com"
 
+import json
 import re
 from dataclasses import dataclass
 
@@ -17,6 +18,8 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy import make_url, text
 
 from backend.app.core.config import settings
@@ -24,6 +27,8 @@ from backend.app.core.db import async_session, engine
 from backend.app.core.emails import messages
 from backend.app.core.rate_limit import redis_client
 from backend.app.main import app
+from backend.app.notifications import firebase, service
+from backend.app.notifications.tasks import send_notification_task
 
 PASSWORD = "correct-horse-1"
 AUTH = "/api/v1/auth"
@@ -101,7 +106,9 @@ def client(ip: str = "10.0.0.1") -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=transport, base_url="http://api.test")
 
 
-async def sign_up(email: str, business: str = "Ama's Shop", ip: str = "10.0.0.1", **more):
+async def sign_up(
+    email: str, business: str = "Ama's Shop", ip: str = "10.0.0.1", **more
+):
     return await client(ip).post(
         f"{AUTH}/sign-up",
         json={
@@ -145,3 +152,66 @@ async def shop(ama) -> str:
     """The address of Ama's shop in the API"""
     merchants = (await ama.get(f"{AUTH}/me")).json()["merchants"]
     return f"/api/v1/merchants/{merchants[0]['merchant_id']}"
+
+
+# Notifications. Nothing contacts Google
+
+PRIVATE_KEY = (
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    .private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    .decode()
+)
+FIREBASE_KEYS = {
+    "FIREBASE_PROJECT_ID": "test-project",
+    "FIREBASE_API_KEY": "public-key",
+    "FIREBASE_APP_ID": "public-app",
+    "FIREBASE_SENDER_ID": "123",
+    "FIREBASE_VAPID_KEY": "public-vapid",
+    "FIREBASE_CLIENT_EMAIL": "sender@test-project.example",
+    # As it is in a settings file, on one line
+    "FIREBASE_PRIVATE_KEY": PRIVATE_KEY.replace("\n", "\\n"),
+}
+
+
+class Pushed(list):
+    """What Firebase was asked to send, as (device, message)"""
+
+    async def settle(self, waiting) -> None:
+        jobs, waiting[:] = waiting[:], []
+        for kwargs in jobs:
+            await service.deliver(**json.loads(json.dumps(kwargs)))
+
+    @property
+    def titles(self) -> list[str]:
+        return [message.title for _, message in self]
+
+
+@pytest.fixture
+def queue(monkeypatch) -> list[dict]:
+    """Jobs for the background, not done yet"""
+    for name, value in FIREBASE_KEYS.items():
+        monkeypatch.setattr(settings, name, value)
+    waiting: list[dict] = []
+    monkeypatch.setattr(
+        send_notification_task,
+        "apply_async",
+        lambda kwargs, **_: waiting.append(kwargs),
+    )
+    return waiting
+
+
+@pytest.fixture
+def pushed(queue, monkeypatch) -> Pushed:
+    sent = Pushed()
+    sent.gone = set()
+
+    async def send(message, devices):
+        sent.extend((token, message) for token in devices)
+        return sent.gone & set(devices)
+
+    monkeypatch.setattr(firebase, "send", send)
+    return sent

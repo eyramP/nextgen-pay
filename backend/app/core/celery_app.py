@@ -66,6 +66,12 @@ celery_app.conf.beat_schedule = {
         "schedule": 600.0,
         "options": {"expires": 600},
     },
+    # Customers' devices, once nothing more can happen to their payment
+    "forget-followers": {
+        "task": "forget_followers",
+        "schedule": 3600.0,
+        "options": {"expires": 3600},
+    },
 }
 
 # Task arguments hold OTPs and ID images, so keep them out of events and Flower

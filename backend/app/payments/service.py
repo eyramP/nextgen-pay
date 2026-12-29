@@ -154,7 +154,7 @@ async def apply_result(
             .execution_options(populate_existing=True)
         )
     ).one()
-    newly_paid = False
+    before = payment.status
 
     if result.card and payment.status != PaymentStatus.PAID:
         payment.card_brand = result.card.brand
@@ -169,7 +169,6 @@ async def apply_result(
             )
         else:
             # Also when we had marked it failed: the money did arrive
-            newly_paid = True
             payment.status = PaymentStatus.PAID
             payment.failure_reason = None
             payment.completed_at = utc_now()
@@ -199,15 +198,25 @@ async def apply_result(
         _fail(payment, FailureReason.NOT_SENT)
 
     await session.commit()
-    if newly_paid:
+    if payment.status != before:
+        _tell(payment)
+    return payment
+
+
+def _tell(payment: Payment) -> None:
+    """The team when it is paid, and the customer either way"""
+    paid = payment.status == PaymentStatus.PAID
+    news = [(Event.YOU_PAID if paid else Event.NOT_PAID, payment.id)]
+    if paid:
+        news.append((Event.PAYMENT_RECEIVED, payment.merchant_id))
+    for event, to in news:
         notify(
-            Event.PAYMENT_RECEIVED,
-            payment.merchant_id,
+            event,
+            to,
             payment.id,
             payment.amount,
             simulated=payment.provider == SIMULATOR,
         )
-    return payment
 
 
 async def _hold_for_new_shop(payment: Payment, session: AsyncSession) -> None:

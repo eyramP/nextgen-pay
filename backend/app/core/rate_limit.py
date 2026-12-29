@@ -99,6 +99,15 @@ async def limit_checkouts(visitor: str, merchant_id: uuid.UUID) -> None:
     )
 
 
+async def limit_follows(visitor: str, merchant_id: uuid.UUID) -> None:
+    """Counted like checkouts"""
+    await _hit(
+        _key("follow", visitor, str(merchant_id)),
+        settings.FOLLOWS_PER_VISITOR,
+        settings.CHECKOUT_WINDOW_MINUTES * 60,
+    )
+
+
 async def limit_name_checks(user_id: uuid.UUID) -> None:
     """Or anyone with a shop could find the name behind any number"""
     await _hit(

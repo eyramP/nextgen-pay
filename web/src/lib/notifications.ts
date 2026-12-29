@@ -1,4 +1,4 @@
-import { get, post, postSignedIn } from "./api";
+import { get, post, postFor, postSignedIn } from "./api";
 
 export type FirebaseKeys = {
   project_id: string;
@@ -40,25 +40,36 @@ const WORKER = "/notifications-worker.js";
 const STORAGE = "notifications";
 const CHANGED = "notifications-changed";
 
+/** What Firebase called this browser when the choice was made */
 type Saved = { user: string; id: string };
+type Followed = { payment: string; id: string };
 
-function saved(): Saved | null {
+function read<T>(name: string): T | null {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE) ?? "null");
+    return JSON.parse(localStorage.getItem(name) ?? "null");
   } catch {
     return null; // storage is blocked
   }
 }
 
-function save(value: Saved | null) {
+function write(name: string, value: object | null) {
   try {
-    if (value) localStorage.setItem(STORAGE, JSON.stringify(value));
-    else localStorage.removeItem(STORAGE);
+    if (value) localStorage.setItem(name, JSON.stringify(value));
+    else localStorage.removeItem(name);
   } catch {
     // Works until the page is closed
   }
   window.dispatchEvent(new Event(CHANGED));
 }
+
+const saved = () => read<Saved>(STORAGE);
+const save = (value: Saved | null) => write(STORAGE, value);
+
+const FOLLOWED = "followed-payments";
+/** Older ones are long finished */
+const REMEMBER = 50;
+
+const followed = () => read<Followed[]>(FOLLOWED) ?? [];
 
 /** Apple only allows it in a site that was added to the Home Screen */
 function isAppleTab(): boolean {
@@ -69,7 +80,7 @@ function isAppleTab(): boolean {
   return mobile && !window.matchMedia("(display-mode: standalone)").matches;
 }
 
-export function deviceState(user: string): DeviceState {
+function browserState(chosen: boolean): DeviceState {
   if (!window.isSecureContext) return "impossible";
   if (isAppleTab()) return "iphone";
   if (
@@ -80,10 +91,15 @@ export function deviceState(user: string): DeviceState {
     return "impossible";
   }
   if (Notification.permission === "denied") return "blocked";
-  return Notification.permission === "granted" && saved()?.user === user
-    ? "on"
-    : "off";
+  return Notification.permission === "granted" && chosen ? "on" : "off";
 }
+
+export const deviceState = (user: string) =>
+  browserState(saved()?.user === user);
+
+/** For a customer, about one payment */
+export const followState = (payment: string) =>
+  browserState(followed().some((f) => f.payment === payment));
 
 /** The permission can also change in the browser's own settings */
 export function onDeviceChange(changed: () => void) {
@@ -120,6 +136,7 @@ async function installationId(keys: FirebaseKeys): Promise<string> {
     // Blocked and allowed again, for example. Firebase would trust what it remembers
     // for a week, and nothing would arrive. A new installation makes it start over.
     await deleteInstallations(getInstallations(app)).catch(() => {});
+    write(FOLLOWED, null); // the API knows them by the old one
   }
   const messaging = getMessaging(app);
   let id = "";
@@ -138,23 +155,69 @@ async function installationId(keys: FirebaseKeys): Promise<string> {
   return id;
 }
 
+/** Call it from a press on a button: browsers ignore the question otherwise */
+async function allowed(): Promise<boolean> {
+  const answer = await Notification.requestPermission();
+  if (answer === "granted") return true;
+  window.dispatchEvent(new Event(CHANGED));
+  return false;
+}
+
 async function tellApi(user: string, keys: FirebaseKeys) {
   const id = await installationId(keys);
   await postSignedIn("/notifications/devices", { installation_id: id });
   save({ user, id });
 }
 
-/** Call it from a press on a button: browsers ignore the question otherwise */
 export async function turnOn(user: string, keys: FirebaseKeys) {
-  const answer = await Notification.requestPermission();
-  if (answer === "granted") await tellApi(user, keys);
-  else window.dispatchEvent(new Event(CHANGED));
+  if (await allowed()) await tellApi(user, keys);
+}
+
+const followersPath = (payment: string) => `/receipts/${payment}/followers`;
+
+export async function follow(payment: string, keys: FirebaseKeys) {
+  if (!(await allowed())) return;
+  const id = await installationId(keys);
+  await postFor(followersPath(payment), { installation_id: id });
+  const others = followed().filter((f) => f.payment !== payment);
+  write(FOLLOWED, [{ payment, id }, ...others].slice(0, REMEMBER));
+}
+
+/** Leaves the browser itself alone: it may listen for a shop or other payments too */
+export async function unfollow(payment: string) {
+  const mine = followed().find((f) => f.payment === payment);
+  if (mine) {
+    await postFor(`${followersPath(payment)}/forget`, {
+      installation_id: mine.id,
+    });
+  }
+  write(
+    FOLLOWED,
+    followed().filter((f) => f.payment !== payment),
+  );
+}
+
+/** After blocking and allowing again nothing arrives, so don't say that it does */
+export async function checkFollowing() {
+  if (!followed().length) return;
+  const worker = await navigator.serviceWorker?.getRegistration(WORKER);
+  if (!(await worker?.pushManager.getSubscription())) write(FOLLOWED, null);
+}
+
+/** Runs when a notification about this page arrives while it is open */
+export function onNews(heard: () => void) {
+  const listen = ({ data }: MessageEvent) => {
+    if (data?.news === window.location.pathname) heard();
+  };
+  navigator.serviceWorker?.addEventListener("message", listen);
+  return () => navigator.serviceWorker?.removeEventListener("message", listen);
 }
 
 /** Nothing arrives in this browser any more, whatever the API still knows. Turning it on
  * again starts over. */
 async function silence() {
   save(null);
+  write(FOLLOWED, null);
   try {
     const worker = await navigator.serviceWorker.getRegistration(WORKER);
     await (await worker?.pushManager.getSubscription())?.unsubscribe();

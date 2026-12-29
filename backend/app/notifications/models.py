@@ -35,6 +35,19 @@ class Device(SQLModel, table=True):
     )
 
 
+class Follower(SQLModel, table=True):
+    """A customer's browser that wants to hear about one payment. No account needed"""
+
+    payment_id: uuid.UUID = Field(
+        foreign_key="payment.id", primary_key=True, ondelete="CASCADE"
+    )
+    installation_id: str = Field(max_length=255, primary_key=True)
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),
+    )
+
+
 class SwitchedOff(SQLModel, table=True):
     """A kind that one person doesn't want to hear about for one shop"""
 

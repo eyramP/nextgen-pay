@@ -105,14 +105,17 @@ An error is logged from 1 December while the next year has none.
 ## Notifications
 
 People can get a message on their phone or computer when a payment, payout or refund needs their
-attention. It goes through Google's Firebase, which is free for this. Without the settings below the
-buttons stay hidden and everything else works the same.
+attention, and customers can follow their own payment from its receipt. It goes through Google's
+Firebase, which is free for this. Without the settings below the buttons stay hidden and everything
+else works the same.
 
 Do this once, at https://console.firebase.google.com:
 
 1. Create a project. It doesn't need Google Analytics.
 2. In the project's settings, on the **General** tab, add a **Web** app. You don't need Firebase
-   Hosting. It shows a list of values. Copy these to `.envs/.env.local`:
+   Hosting. It shows a `firebaseConfig` block. Don't paste the block itself: Docker can't read it.
+   Copy these values to `.envs/.env.local`, each on its own line like `FIREBASE_PROJECT_ID=my-project`,
+   without a comma:
 
    | Firebase | `.envs/.env.local` |
    |---|---|

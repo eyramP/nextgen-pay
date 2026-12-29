@@ -8,7 +8,7 @@ import asyncio
 import uuid
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import exists, func
+from sqlalchemy import and_, exists, func, or_
 from sqlalchemy.orm import aliased
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -21,6 +21,7 @@ from backend.app.core.logging import get_logger
 from backend.app.core.money import cedis
 from backend.app.ledger import service as ledger
 from backend.app.merchants.service import lock_merchant
+from backend.app.notifications import service as notifications
 from backend.app.notifications.service import Event, notify
 from backend.app.payments.models import (
     Payment,
@@ -68,6 +69,46 @@ def refundable(payment: Payment) -> int:
     if payment.status != PaymentStatus.PAID or _too_late(payment):
         return 0
     return payment.amount - payment.refunded
+
+
+def can_change(payment: Payment, made: list[Refund]) -> bool:
+    """Whether the customer can still hear something new about it"""
+    return (
+        payment.status == PaymentStatus.PENDING
+        or refundable(payment) > 0
+        or any(r.status == RefundStatus.SENDING for r in made)
+    )
+
+
+async def forget_followers() -> None:
+    """Of payments that nothing more will happen to: see can_change"""
+    now = utc_now()
+    # The last message may still be on its way, and money can arrive after a failure
+    a_day_ago = now - timedelta(days=1)
+    finished = select(Payment.id).where(
+        or_(
+            and_(
+                Payment.status == PaymentStatus.FAILED,
+                col(Payment.completed_at) < a_day_ago,
+            ),
+            and_(
+                Payment.status == PaymentStatus.PAID,
+                or_(
+                    col(Payment.completed_at) <= now - timedelta(days=REFUND_DAYS),
+                    Payment.refunded == Payment.amount,
+                ),
+            ),
+        ),
+        ~exists().where(
+            col(Refund.payment_id) == col(Payment.id),
+            or_(
+                col(Refund.status) == RefundStatus.SENDING,
+                col(Refund.completed_at) > a_day_ago,
+            ),
+        ),
+    )
+    async with async_session() as session:
+        await notifications.forget_followers(finished, session)
 
 
 def _check_amount(payment: Payment, amount: int) -> None:
@@ -222,14 +263,18 @@ async def apply_result(refund_id: uuid.UUID, result: RefundResult) -> None:
             session,
         )
         await session.commit()
-    if refund.status == RefundStatus.FAILED:
-        notify(
-            Event.REFUND_FAILED,
-            merchant_id,
-            refund_id,
-            refund.amount,
-            simulated=refund.provider == SIMULATOR,
-        )
+    event, to = (
+        (Event.REFUND_FAILED, merchant_id)
+        if refund.status == RefundStatus.FAILED
+        else (Event.YOU_GOT_BACK, refund.payment_id)
+    )
+    notify(
+        event,
+        to,
+        refund_id,
+        refund.amount,
+        simulated=refund.provider == SIMULATOR,
+    )
 
 
 async def _check(refund_id: uuid.UUID, provider: str) -> None:

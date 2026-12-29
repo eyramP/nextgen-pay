@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { PageTitle } from "@/components/auth-form";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiError, get, postFor } from "@/lib/api";
 import { CHANNELS, paidFrom, type Receipt } from "@/lib/checkout";
 import { cedis } from "@/lib/money";
+import { onNews, type FirebaseKeys } from "@/lib/notifications";
 import { dateAndTime } from "@/lib/time";
 import { usePolling } from "@/lib/use-polling";
+
+import { TellMe } from "./tell-me";
 
 const CHECK_EVERY_MS = 2000;
 
@@ -65,7 +68,14 @@ function explain(receipt: Receipt): string {
   return `We asked ${CHANNELS[receipt.channel]} to charge ${receipt.customer_phone}. This page updates by itself.`;
 }
 
-export function LiveReceipt({ first }: { first: Receipt }) {
+export function LiveReceipt({
+  first,
+  keys,
+}: {
+  first: Receipt;
+  /** Null without notifications */
+  keys: FirebaseKeys | null;
+}) {
   const [receipt, setReceipt] = useState(first);
   const [error, setError] = useState("");
   const [answering, setAnswering] = useState(false);
@@ -87,6 +97,17 @@ export function LiveReceipt({ first }: { first: Receipt }) {
     CHECK_EVERY_MS,
     status === "pending",
   );
+
+  // Like a refund, when this page is still open
+  const refresh = useEffectEvent(async () => {
+    try {
+      const latest = await get<Receipt>(`/receipts/${id}`);
+      if (latest.status !== "pending") setReceipt(latest);
+    } catch {
+      // The notification said it, and opening the receipt again shows it
+    }
+  });
+  useEffect(() => onNews(() => void refresh()), []);
 
   async function answer(approve: boolean) {
     setAnswering(true);
@@ -161,6 +182,10 @@ export function LiveReceipt({ first }: { first: Receipt }) {
       )}
 
       <Details receipt={receipt} />
+
+      {keys && receipt.can_change && (
+        <TellMe payment={id} keys={keys} paid={status === "paid"} />
+      )}
 
       {status === "failed" && (
         <Link

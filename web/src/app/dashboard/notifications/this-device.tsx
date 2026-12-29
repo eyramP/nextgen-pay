@@ -1,17 +1,14 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api";
 import {
   deviceState,
-  onDeviceChange,
   turnOff,
   turnOn,
   type DeviceState,
   type FirebaseKeys,
 } from "@/lib/notifications";
+import { useAction, useDeviceState } from "@/lib/use-notifications";
 
 const TEXTS: Record<DeviceState, string> = {
   on: "Notifications are on in this browser.",
@@ -31,26 +28,9 @@ export function ThisDevice({
   user: string;
   keys: FirebaseKeys;
 }) {
-  const state = useSyncExternalStore<DeviceState | null>(
-    onDeviceChange,
-    () => deviceState(user),
-    () => null,
-  );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  async function change(action: () => Promise<void>, problem: string) {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await action();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : problem);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const state = useDeviceState(() => deviceState(user));
+  const { busy, error, run } = useAction();
+  const on = state === "on";
 
   return (
     <section className="flex flex-col items-start gap-4 rounded-lg bg-card p-5 text-card-foreground">
@@ -64,33 +44,24 @@ export function ThisDevice({
           <li>Come back to this page and turn notifications on.</li>
         </ol>
       )}
-      {state === "off" && (
+      {/* The same button for both, so the keyboard stays on it */}
+      {(on || state === "off") && (
         <Button
+          variant={on ? "outline" : "default"}
           className="h-11 px-5"
           aria-disabled={busy}
           onClick={() =>
-            change(
-              () => turnOn(user, keys),
-              "We couldn't turn notifications on. Please try again.",
+            run(
+              () => (on ? turnOff() : turnOn(user, keys)),
+              "We couldn't change this. Please try again.",
             )
           }
         >
-          {busy ? "Turning on…" : "Turn on notifications"}
-        </Button>
-      )}
-      {state === "on" && (
-        <Button
-          variant="outline"
-          className="h-11 px-4"
-          aria-disabled={busy}
-          onClick={() =>
-            change(
-              turnOff,
-              "We couldn't turn notifications off. Please try again.",
-            )
-          }
-        >
-          {busy ? "Turning off…" : "Turn off on this device"}
+          {busy
+            ? "One moment…"
+            : on
+              ? "Turn off on this device"
+              : "Turn on notifications"}
         </Button>
       )}
       {error && (

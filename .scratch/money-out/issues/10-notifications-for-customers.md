@@ -4,12 +4,12 @@
 
 **Blocked by:** 09 (Notifications for the shop's team)
 
-**Status:** ready-for-agent
+**Status:** done, tried with stand-ins for Google (see ticket 09 for the real Firebase project)
 
-- [ ] Works without an account and only for that one payment
-- [ ] Each result is sent once, however often the provider repeats it
-- [ ] Pressing the notification opens the receipt
-- [ ] The customer can turn it off on the receipt
-- [ ] The device is forgotten once the payment can no longer be refunded
-- [ ] No advertising and nothing private in the text; simulated ones say so
-- [ ] Attempts to register devices are limited per visitor
+- [x] Works without an account and only for that one payment
+- [x] Each result is sent once, however often the provider repeats it
+- [x] Pressing the notification opens the receipt
+- [x] The customer can turn it off on the receipt
+- [x] The device is forgotten once the payment can no longer be refunded
+- [x] No advertising and nothing private in the text; simulated ones say so
+- [x] Attempts to register devices are limited per visitor
