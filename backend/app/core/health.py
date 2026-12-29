@@ -98,7 +98,7 @@ class HealthCheck:
     async def check_celery(self) -> bool:
         try:
             inspect = celery_app.control.inspect()
-            workers = inspect.ping()
+            workers = await asyncio.to_thread(inspect.ping)
 
             if not workers:
                 conn = celery_app.connection()
@@ -200,7 +200,7 @@ class HealthCheck:
             "services": {},
         }
 
-        for service, result in zip(services, results):
+        for service, result in zip(services, results, strict=False):
             if isinstance(result, Exception):
                 health_status["services"][service] = {
                     "status": ServiceStatus.UNHEALTHY,

@@ -1,132 +1,119 @@
+# Its own project name, so it never shares a database with the old bank
+name: nextgen-pay
+
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: ./backend/docker/local/fastapi/Dockerfile
+  image: nextgen-pay-backend
+  volumes:
+    - .:/src
+  env_file:
+    - ./.envs/.env.local
+  environment: &backend-env
+    ENVIRONMENT: local
+    SITE_NAME: ${SITE_NAME:-NextGen Pay}
+    WEB_BASE_URL: http://localhost:3000
+
+x-after-migrations: &after-migrations
+  migrate:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
+  rabbitmq:
+    condition: service_healthy
+
 services:
-  traefik:
-    image: docker.io/traefik:v3.2
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "8080:8080"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./backend/docker/local/traefik/traefik.yml:/etc/traefik/traefik.yml
-    networks:
-      - nextgen_local_nw
-    command:
-      - --providers.docker
-
-  api: &api
+  web:
     build:
-      context: .
-      dockerfile: ./backend/docker/local/fastapi/Dockerfile
-    volumes:
-      - .:/src
-      - ./backend/app/logs:/src/backend/app/logs
+      context: ./web
     ports:
-      - "8000:8000"
-
-    env_file:
-      - ./.envs/.env.local
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+      - /app/.next
+    environment:
+      API_URL: http://api:8000
+      NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-NextGen Pay}
     depends_on:
-      - postgres
-      - mailpit
-      - redis
-      - rabbitmq
+      - api
+
+  # The only container that changes the database tables
+  migrate:
+    <<: *backend
+    command: alembic upgrade head
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
     command: /start.sh
-    networks:
-      - nextgen_local_nw
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.api.entrypoints=web"
-      - "traefik.http.routers.api.rule=Host(`api.localhost`)"
-      - "traefik.http.routers.api.service=api-service"
-      - "traefik.http.services.api-service.loadbalancer.server.port=8000"
-      - "traefik.http.services.api-service.loadbalancer.healthcheck.path=/health"
-      - "traefik.http.services.api-service.loadbalancer.healthcheck.interval=30s"
-      - "traefik.http.services.api-service.loadbalancer.healthcheck.timeout=5s"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on: *after-migrations
+
+  celeryworker:
+    <<: *backend
+    command: /start-celeryworker.sh
+    depends_on: *after-migrations
+
+  celerybeat:
+    <<: *backend
+    command: /start-celerybeat.sh
+    depends_on: *after-migrations
+
+  flower:
+    <<: *backend
+    command: /start-flower.sh
+    ports:
+      - "127.0.0.1:5555:5555"
+    depends_on: *after-migrations
 
   mailpit:
     image: docker.io/axllent/mailpit:v1.20.3
     ports:
-      - "8025:8025"
-      - "1025:1025"
-    volumes:
-      - nextgen_mailpit_data:/data
-    environment:
-      MP_MAX_MESSAGES: 5000
-      MP_DATA_FILE: /data/mailpit.db
-      MP_SMTP_AUTH_ACCPEPT_ANY: 1
-      MP_SMTP_AUTH_ALLOW_INSECURE: 1
-    networks:
-      - nextgen_local_nw
+      - "127.0.0.1:8025:8025"
 
   postgres:
     build:
       context: .
       dockerfile: ./backend/docker/local/postgres/Dockerfile
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
-      - nextgen_local_db:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
     env_file:
       - ./.envs/.env.local
-    networks:
-      - nextgen_local_nw
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 2s
+      retries: 30
 
   redis:
     image: docker.io/redis:7.0-alpine
     command: redis-server --appendonly yes
-    networks:
-      - nextgen_local_nw
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: redis-cli ping
+      interval: 2s
+      retries: 30
 
   rabbitmq:
     image: docker.io/rabbitmq:3.13-management
     ports:
-      - "15672:15672"
-      - "5672:5672"
+      - "127.0.0.1:15672:15672"
     volumes:
-      - nextgen_rabbitmq_data:/var/lib/rabbitmq
-    networks:
-      - nextgen_local_nw
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.rabbitmq.entrypoints=web"
-      - "traefik.http.routers.rabbitmq.rule=Host(`rabbitmq.localhost`)"
-      - "traefik.http.routers.rabbitmq.service=rabbitmq-service"
-      - "traefik.http.services.rabbitmq-service.loadbalancer.server.port=15672"
-
-  celeryworker:
-    <<: *api
-    ports: []
-    command: /start-celeryworker.sh
-
-  flower:
-    <<: *api
-    ports:
-      - "5555:5555"
-    volumes:
-      - nextgen_flower_data:/data
-    command: /start-flower.sh
-    depends_on:
-      - redis
-      - rabbitmq
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.flower.entrypoints=web"
-      - "traefik.http.routers.flower.rule=Host(`flower.localhost`)"
-      - "traefik.http.routers.flower.service=flower-service"
-      - "traefik.http.services.flower-service.loadbalancer.server.port=5555"
-
-  celerybeat:
-    <<: *api
-    ports: []
-    command: /start-celerybeat.sh
-
-networks:
-  nextgen_local_nw:
-    external: true
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 5s
+      timeout: 10s
+      retries: 20
 
 volumes:
-  nextgen_local_db:
-  nextgen_mailpit_data:
-  nextgen_flower_data:
-  nextgen_rabbitmq_data:
-
+  postgres_data:
+  redis_data:
+  rabbitmq_data:

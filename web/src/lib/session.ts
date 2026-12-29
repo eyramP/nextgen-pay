@@ -1,0 +1,33 @@
+import "server-only";
+
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+
+import { ACCESS_COOKIE, API_URL } from "./config";
+
+export type Me = {
+  id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  staff_role: "support" | "compliance" | "finance" | "admin" | null;
+  merchants: {
+    merchant_id: string;
+    business_name: string;
+    role: "owner" | "admin" | "developer" | "cashier";
+  }[];
+};
+
+/** The signed-in person, checked by the API on every request. */
+export const getMe = cache(async (): Promise<Me> => {
+  const token = (await cookies()).get(ACCESS_COOKIE)?.value;
+  if (!token) redirect("/login");
+  const response = await fetch(`${API_URL}/api/v1/auth/me`, {
+    headers: { cookie: `${ACCESS_COOKIE}=${token}` },
+    cache: "no-store",
+  });
+  if (response.status === 401 || response.status === 403) redirect("/login");
+  if (!response.ok) throw new Error(`The API replied ${response.status}`);
+  return response.json();
+});

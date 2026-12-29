@@ -8,7 +8,7 @@ PRIVATE_PREFIX = "private:"
 
 
 def private_reference(public_id: str, image_format: str) -> str:
-    """What we save for ID and signature photos, instead of a link that works for anyone"""
+    """What we save for identity and business documents, instead of a link that works for anyone"""
     return f"{PRIVATE_PREFIX}{public_id}.{image_format}"
 
 

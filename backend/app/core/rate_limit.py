@@ -1,10 +1,11 @@
 import hashlib
 
-from fastapi import HTTPException, Request, status
+from fastapi import Request
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from backend.app.core.config import settings
+from backend.app.core.errors import api_error
 from backend.app.core.logging import get_logger
 
 logger = get_logger()
@@ -35,19 +36,13 @@ async def _hit(key: str, limit: int, window_seconds: int) -> int:
     except RedisError as e:
         # Refuse rather than allow unlimited guesses
         logger.error(f"Rate limit check failed: {type(e).__name__}")
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"status": "error", "message": "Please try again shortly"},
-        )
+        raise api_error(503, "Please try again shortly")
 
     if count > limit:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={
-                "status": "error",
-                "message": "Too many attempts",
-                "action": "Please wait and try again",
-            },
+        raise api_error(
+            429,
+            "Too many attempts",
+            "Please wait a few minutes and try again",
             headers={"Retry-After": str(max(ttl, 1))},
         )
     return count

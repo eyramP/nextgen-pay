@@ -2,10 +2,10 @@ import asyncio
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, status
+from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from backend.app.api.main import api_router
+from backend.app.auth.routes import router as auth_router
 from backend.app.core.config import settings
 from backend.app.core.db import engine, init_db
 from backend.app.core.health import ServiceStatus, health_checker
@@ -72,8 +72,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title=settings.PROJECT_NAME,
-    description=settings.PROJECT_DESCRIPTION,
+    title=settings.SITE_NAME,
     docs_url=f"{settings.API_V1_STR}/docs",
     redoc_url=f"{settings.API_V1_STR}/redoc",
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
@@ -98,8 +97,25 @@ async def health_check():
         logger.error(f"Health check failed: {e}")
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"status": ServiceStatus.UNHEALTHY, "error": str(e)},
+            content={"status": ServiceStatus.UNHEALTHY},
         )
 
 
-app.include_router(api_router, prefix=settings.API_V1_STR)
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+    logger.opt(exception=exc).error(f"{request.method} {request.url.path} failed")
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "detail": {
+                "status": "error",
+                "message": "Something went wrong",
+                "action": "Please try again later",
+            }
+        },
+    )
+
+
+api_router = APIRouter(prefix=settings.API_V1_STR)
+api_router.include_router(auth_router)
+app.include_router(api_router)

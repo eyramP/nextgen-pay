@@ -7,3 +7,5 @@ venv/
 .venv/
 *.log
 .envs/*
+web/
+.github/

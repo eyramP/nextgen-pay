@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block title %} You already have an account {% endblock %}
+
+{% block header %} You already have an account {% endblock %}
+
+{% block content %}
+<p>Hello,</p>
+<p>Someone tried to sign up to {{ site_name }} with this email address, but it already has an account.</p>
+<p>If this was you, <a href="{{ login_url }}">sign in</a> or <a href="{{ reset_url }}">reset your password</a>.</p>
+<p>If it wasn't you, you don't need to do anything.</p>
+{% endblock %}

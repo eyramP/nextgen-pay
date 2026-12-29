@@ -15,12 +15,12 @@ def validate_image(file_data: bytes) -> Tuple[bool, str]:
         if file_size_mb > settings.MAX_FILE_SIZE / (1024 * 1024):
             return (
                 False,
-                f"File size exceeds {settings.MAX_FILE_SIZE/1024*1024}MB limit",
+                f"File size exceeds {settings.MAX_FILE_SIZE // (1024 * 1024)}MB limit",
             )
 
         image_buffer = io.BytesIO(file_data)
 
-        with Image.open(image_buffer) as img:
+        with Image.open(image_buffer, formats=("JPEG", "PNG")) as img:
             if img.format is None or img.format.lower() not in ["jpeg", "png", "jpg"]:
                 return False, "Invalid image format. Only JPEG, and PNG are allowed"
 

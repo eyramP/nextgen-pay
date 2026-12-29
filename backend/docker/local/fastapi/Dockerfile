@@ -5,11 +5,6 @@ FROM python:${PYTHON_VERSION}-slim-bookworm AS python
 #Stage 1: build dependency wheels
 FROM python AS python-build-stage
 
-# RUN apt-get update && apt-get install \
-#     --no-install-recommends -y \
-#     build-essential \
-#     libpq-dev
-
 RUN apt-get update && \
     apt-get install --no-install-recommends -y \
     build-essential \
@@ -23,7 +18,7 @@ RUN pip wheel --wheel-dir /usr/src/app/wheels \
     --no-cache-dir
 
 #stage 2: python run stage
-FROM python as python-run-stage
+FROM python AS python-run-stage
 
 ARG APP_HOME=/src
 ARG APP_USER=fastapi
@@ -33,12 +28,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 WORKDIR ${APP_HOME}
-
-RUN apt-get update && apt-get install --no-install-recommends -y \
-    sudo git bash-completion nano ssh \
-    gettext \
-    && apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false \
-    && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd -r ${APP_GROUP} && \
     useradd -r -g ${APP_GROUP} -d ${APP_HOME} -m ${APP_USER}
@@ -52,17 +41,14 @@ COPY --from=python-build-stage /usr/src/app/wheels /wheels/
 RUN pip install --no-cache-dir --no-index --find-links=/wheels/ /wheels/* \
     && rm -rf /wheels/
 
-COPY --chown=${APP_USER}:${APP_GROUP} ./backend/docker/local/fastapi/entrypoint.sh /entrypoint.sh
 COPY --chown=${APP_USER}:${APP_GROUP} ./backend/docker/local/fastapi/start.sh /start.sh
 COPY --chown=${APP_USER}:${APP_GROUP} ./backend/docker/local/fastapi/celery/worker/start.sh /start-celeryworker.sh
 COPY --chown=${APP_USER}:${APP_GROUP} ./backend/docker/local/fastapi/celery/beat/start.sh /start-celerybeat.sh
 COPY --chown=${APP_USER}:${APP_GROUP} ./backend/docker/local/fastapi/celery/flower/start.sh /start-flower.sh
 
-RUN sed -i 's/\r$//g' /entrypoint.sh /start.sh  /start-celeryworker.sh /start-celerybeat.sh /start-flower.sh &&  \
-    chmod +x /entrypoint.sh /start.sh /start-celeryworker.sh /start-celerybeat.sh /start-flower.sh
+RUN sed -i 's/\r$//g' /start.sh /start-celeryworker.sh /start-celerybeat.sh /start-flower.sh &&  \
+    chmod +x /start.sh /start-celeryworker.sh /start-celerybeat.sh /start-flower.sh
 
 COPY --chown=${APP_USER}:${APP_GROUP} . ${APP_HOME}
 
 USER ${APP_USER}
-
-ENTRYPOINT [ "/entrypoint.sh" ]

@@ -1,5 +1,7 @@
 import os
+
 from loguru import logger
+
 from backend.app.core.config import settings
 
 logger.remove()
