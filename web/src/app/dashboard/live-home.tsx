@@ -23,6 +23,7 @@ import type { Me } from "@/lib/session";
 import { usePolling } from "@/lib/use-polling";
 
 import { Choices } from "./choices";
+import { FailedRefunds } from "./failed-refunds";
 import { HomePayouts } from "./home-payouts";
 import { PaymentRow } from "./payment-row";
 import { SalesCalendar } from "./sales-calendar";
@@ -157,6 +158,8 @@ export function LiveHome({
         />
       )}
 
+      <FailedRefunds refunds={home.failed_refunds} />
+
       {isNew && problem}
       {isNew ? (
         <div className="flex flex-col items-start gap-4 rounded-lg bg-card p-5 text-card-foreground">
@@ -204,6 +207,14 @@ export function LiveHome({
                   <p className="text-muted-foreground">
                     {home.count === 1 ? "1 payment" : `${home.count} payments`}
                   </p>
+                  {home.refund_count > 0 && (
+                    <p className="font-medium">
+                      {cedis(home.refunded)} refunded in{" "}
+                      {home.refund_count === 1
+                        ? "1 refund"
+                        : `${home.refund_count} refunds`}
+                    </p>
+                  )}
                 </>
               ) : (
                 !error && <p role="status">Loading your payments…</p>

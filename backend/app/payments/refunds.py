@@ -6,8 +6,10 @@ was refunded, so sales and limits don't change.
 
 import asyncio
 import uuid
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 
+from sqlalchemy import exists, func
+from sqlalchemy.orm import aliased
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -26,6 +28,7 @@ from backend.app.payments.models import (
     RefundFailure,
     RefundStatus,
 )
+from backend.app.payments.periods import Period, view_range
 from backend.app.payments.providers import (
     NOT_SENT_AFTER,
     ProviderUnavailable,
@@ -34,6 +37,7 @@ from backend.app.payments.providers import (
     get_provider,
     next_check,
 )
+from backend.app.payments.schema import FailedRefund
 from backend.app.payments.service import (
     CHECK_BATCH,
     CHECKS_AT_ONCE,
@@ -44,6 +48,9 @@ from backend.app.payments.service import (
 logger = get_logger()
 
 REFUND_DAYS = 90
+# How long, and how many, Home tells about
+TELL_FAILED_DAYS = 7
+TELL_FAILED = 3
 SMALLEST_REFUND = 100  # pesewas, or what is left if that is less
 
 
@@ -269,3 +276,67 @@ async def list_refunds(payment_id: uuid.UUID, session: AsyncSession) -> list[Ref
         .order_by(col(Refund.created_at).desc(), col(Refund.id).desc())
     )
     return list(refunds.all())
+
+
+async def on_home(
+    merchant_id: uuid.UUID,
+    period: Period,
+    day: date | None,
+    with_failures: bool,
+    session: AsyncSession,
+) -> dict:
+    """Refunds for the shop's first page, on the day they were made"""
+    now = utc_now()
+    start, end = view_range(period, day, now)
+    total, count = (
+        await session.exec(
+            select(func.coalesce(func.sum(Refund.amount), 0), func.count()).where(
+                Refund.merchant_id == merchant_id,
+                Refund.status != RefundStatus.FAILED,
+                Refund.created_at >= start,
+                Refund.created_at < end,
+            )
+        )
+    ).one()
+    return {
+        "refunded": int(total),
+        "refund_count": count,
+        "failed_refunds": await _failed(merchant_id, now, session)
+        if with_failures
+        else [],
+    }
+
+
+async def _failed(
+    merchant_id: uuid.UUID, now: datetime, session: AsyncSession
+) -> list[FailedRefund]:
+    """The latest ones, until someone tries again or a week has passed"""
+    newer = aliased(Refund)
+    rows = await session.exec(
+        select(Refund, Payment)
+        .join(Payment, col(Payment.id) == col(Refund.payment_id))
+        .where(
+            Refund.merchant_id == merchant_id,
+            Refund.status == RefundStatus.FAILED,
+            col(Refund.completed_at) > now - timedelta(days=TELL_FAILED_DAYS),
+            ~exists().where(
+                newer.payment_id == Refund.payment_id,
+                newer.created_at > Refund.completed_at,
+            ),
+        )
+        .order_by(col(Refund.completed_at).desc(), col(Refund.id))
+        .limit(TELL_FAILED)
+    )
+    return [
+        FailedRefund(
+            id=refund.id,
+            payment_id=payment.id,
+            amount=refund.amount,
+            payment_amount=payment.amount,
+            failure_reason=refund.failure_reason,
+            customer_phone=payment.customer_phone,
+            card_brand=payment.card_brand,
+            card_last4=payment.card_last4,
+        )
+        for refund, payment in rows
+    ]

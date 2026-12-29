@@ -3,7 +3,7 @@ import { Fragment } from "react";
 
 import { CHANNELS, paidFrom } from "@/lib/checkout";
 import { cedis } from "@/lib/money";
-import { STATUSES, type Payment } from "@/lib/payments";
+import { statusText, type Payment } from "@/lib/payments";
 import type { Shop } from "@/lib/refunds";
 import { dateAndTime, shortDateAndTime } from "@/lib/time";
 
@@ -54,7 +54,7 @@ export function PaymentRow({
       ))}
       amount={cedis(payment.amount)}
       counts={status === "paid"}
-      status={STATUSES[status]}
+      status={statusText(payment)}
       failed={status === "failed"}
       whenOpen={status === "paid" && <Refunds payment={payment} shop={shop} />}
     >

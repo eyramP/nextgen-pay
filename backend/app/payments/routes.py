@@ -8,7 +8,7 @@ from backend.app.auth.deps import DbSession
 from backend.app.auth.service import full_names
 from backend.app.core.errors import api_error
 from backend.app.ledger.service import merchant_balance
-from backend.app.merchants.deps import require_permission
+from backend.app.merchants.deps import allows, require_permission
 from backend.app.merchants.models import MerchantMember
 from backend.app.merchants.permissions import Permission
 from backend.app.payments import refunds, requests, service
@@ -78,7 +78,16 @@ async def get_home(
     day: Annotated[date | None, Query(ge=date(2020, 1, 1), le=date(2100, 1, 1))] = None,
 ) -> Home:
     return Home.model_validate(
-        await service.home(member.merchant_id, period, day, session),
+        {
+            **await service.home(member.merchant_id, period, day, session),
+            **await refunds.on_home(
+                member.merchant_id,
+                period,
+                day,
+                allows(member, Permission.REFUND),
+                session,
+            ),
+        },
         from_attributes=True,
     )
 

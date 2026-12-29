@@ -27,8 +27,14 @@ from backend.app.core.rate_limit import limit_checkouts, limit_prompts
 from backend.app.ledger import service as ledger
 from backend.app.merchants.service import lock_merchant
 from backend.app.payments.limits import check_limits
-from backend.app.payments.models import FailureReason, Payment, PaymentStatus
-from backend.app.payments.periods import Period, day_range, month_range, period_range
+from backend.app.payments.models import (
+    FailureReason,
+    Payment,
+    PaymentStatus,
+    Refund,
+    RefundStatus,
+)
+from backend.app.payments.periods import Period, month_range, period_range, view_range
 from backend.app.payments.providers import (
     NOT_SENT_AFTER,
     ChargeResult,
@@ -51,6 +57,9 @@ HOME_PAYMENTS = 10
 MOMENT = func.coalesce(Payment.completed_at, Payment.created_at)
 # What is held after refunds, which lower it in proportion
 HELD = Payment.held - Payment.held * Payment.refunded // Payment.amount
+# More was refunded than the shop got, because our fee is not returned. The rest comes
+# from other sales, so such a payment never waits for a later payout
+_OVERDRAWN = Payment.refunded > Payment.amount - Payment.fee
 
 
 async def request_payment(
@@ -312,7 +321,7 @@ async def home(
     A payment belongs to the day it was paid, not the day it was asked for.
     """
     now = utc_now()
-    start, end = day_range(day) if day else period_range(period, now)
+    start, end = view_range(period, day, now)
     if day or period == Period.LAST_MONTH:
         month, next_month = month_range(start.date())
     else:
@@ -398,10 +407,10 @@ def not_for_payout(
     That is the shop's share of payments no payout covers yet, or only of those since
     a moment, and what is still held of the others. Without what was refunded.
     """
-    newer = col(Payment.payout_id).is_(None)
+    newer = and_(col(Payment.payout_id).is_(None), ~_OVERDRAWN)
     if since:
         newer = and_(newer, col(Payment.completed_at) >= since)
-    share = func.greatest(Payment.amount - Payment.fee - Payment.refunded, 0)
+    share = Payment.amount - Payment.fee - Payment.refunded
     left = case((newer, share), else_=HELD)
     return (
         select(func.coalesce(func.sum(left), 0))
@@ -449,8 +458,9 @@ class Covered(NamedTuple):
 
     sales: int  # what customers paid
     fees: int
+    refunds: int  # that no earlier payout counted
     held_back: int  # of these payments, for later
-    released: int  # held back by earlier payouts
+    still_held: int  # of payments in earlier payouts
 
 
 async def add_to_payout(
@@ -467,7 +477,7 @@ async def add_to_payout(
             col(Payment.merchant_id) == merchant_id,
             col(Payment.status) == PaymentStatus.PAID,
             col(Payment.payout_id).is_(None),
-            col(Payment.completed_at) < until,
+            or_(col(Payment.completed_at) < until, _OVERDRAWN),
         )
         .values(payout_id=payout_id)
         .execution_options(synchronize_session=False)
@@ -484,17 +494,38 @@ async def add_to_payout(
         .values(released_payout_id=payout_id)
         .execution_options(synchronize_session=False)
     )
-    covered = Payment.payout_id == payout_id
-    sums = await session.exec(
-        select(
-            func.sum(Payment.amount).filter(covered),
-            func.sum(Payment.fee).filter(covered),
-            func.sum(HELD).filter(covered, col(Payment.released_payout_id).is_(None)),
-            # Not the ones this payout never held back
-            func.sum(HELD).filter(Payment.payout_id != payout_id),
-        ).where(
-            Payment.merchant_id == merchant_id,
-            or_(covered, Payment.released_payout_id == payout_id),
+    # A refund of a payment that still waits is counted together with that payment
+    await session.exec(
+        update(Refund)
+        .where(
+            col(Refund.merchant_id) == merchant_id,
+            col(Refund.payout_id).is_(None),
+            col(Refund.status) != RefundStatus.FAILED,
+            col(Refund.payment_id) == Payment.id,
+            col(Payment.payout_id).is_not(None),
         )
+        .values(payout_id=payout_id)
+        .execution_options(synchronize_session=False)
     )
-    return Covered(*(int(total or 0) for total in sums.one()))
+    refunds = await session.exec(
+        select(func.sum(Refund.amount)).where(Refund.payout_id == payout_id)
+    )
+    covered = Payment.payout_id == payout_id
+    held = and_(Payment.held > 0, col(Payment.released_payout_id).is_(None))
+    sales, fees, held_back, still_held = (
+        await session.exec(
+            select(
+                func.sum(Payment.amount).filter(covered),
+                func.sum(Payment.fee).filter(covered),
+                func.sum(HELD).filter(covered, held),
+                func.sum(HELD).filter(Payment.payout_id != payout_id, held),
+            ).where(Payment.merchant_id == merchant_id, or_(covered, held))
+        )
+    ).one()
+    return Covered(
+        sales=int(sales or 0),
+        fees=int(fees or 0),
+        refunds=int(refunds.one() or 0),
+        held_back=int(held_back or 0),
+        still_held=int(still_held or 0),
+    )

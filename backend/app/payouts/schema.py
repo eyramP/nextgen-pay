@@ -66,10 +66,11 @@ class PayoutAccountPage(BaseModel):
 
 class PayoutView(BaseModel):
     id: uuid.UUID
-    # Pesewas: amount = sales - fees - held_back + released + left_over
+    # Pesewas: amount = sales - fees - refunds - held_back + released + left_over
     amount: int
     sales: int
     fees: int
+    refunds: int
     held_back: int
     released: int
     left_over: int

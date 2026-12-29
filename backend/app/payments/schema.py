@@ -193,6 +193,18 @@ class DaySales(BaseModel):
     total: int
 
 
+class FailedRefund(BaseModel):
+    id: uuid.UUID
+    payment_id: uuid.UUID
+    amount: int
+    failure_reason: RefundFailure
+    payment_amount: int
+    # Who it was for
+    customer_phone: HiddenPhone | None
+    card_brand: str | None
+    card_last4: str | None
+
+
 class Home(BaseModel):
     # What was asked for: a period or one day
     period: Period | None
@@ -200,6 +212,11 @@ class Home(BaseModel):
     # Paid payments only. Pesewas, before our fees
     total: int
     count: int
+    # Refunds made in this period, whenever the payment was. Failed ones don't count
+    refunded: int
+    refund_count: int
+    # Whatever the period, and only for those who can refund
+    failed_refunds: list[FailedRefund]
     # The latest in this period, also those waiting or failed
     payments: list[PaymentView]
     # From any period, so the page can tell when a new one arrives

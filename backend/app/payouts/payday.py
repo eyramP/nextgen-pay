@@ -172,6 +172,10 @@ async def _start(
 
         id = uuid.uuid4()
         covered = await payments.add_to_payout(merchant_id, id, until, due, session)
+        # A refund can lower an earlier hold, and one that failed raises it again
+        freed = await _held_by_payouts(merchant_id, session) - covered.still_held
+        released = max(freed, 0)
+        held_back = covered.held_back + max(-freed, 0)
         # The rest of the balance is newer payments and what is held.
         # Read together, so one that is paid at this moment is in both or in neither
         balance, for_later = (
@@ -195,9 +199,13 @@ async def _start(
             account_id=account.id,
             payday=payday,
             amount=amount,
-            **covered._asdict(),
+            sales=covered.sales,
+            fees=covered.fees,
+            refunds=covered.refunds,
+            held_back=held_back,
+            released=released,
             left_over=amount
-            - (covered.sales - covered.fees - covered.held_back + covered.released),
+            - (covered.sales - covered.fees - covered.refunds - held_back + released),
             status=PayoutStatus.WAITING
             if amount > settings.CHECK_PAYOUTS_ABOVE
             else PayoutStatus.SENDING,
@@ -217,6 +225,16 @@ async def _start(
         # Before the provider is asked, so no payout can exist without a record
         await session.commit()
         return payout, account
+
+
+async def _held_by_payouts(merchant_id: uuid.UUID, session: AsyncSession) -> int:
+    """What all payouts so far held back and did not release"""
+    held = await session.exec(
+        select(func.coalesce(func.sum(Payout.held_back - Payout.released), 0)).where(
+            Payout.merchant_id == merchant_id
+        )
+    )
+    return int(held.one())
 
 
 async def _send(payout: Payout, account: PayoutAccount) -> None:

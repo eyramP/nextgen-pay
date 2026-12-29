@@ -9,7 +9,8 @@ import { getSignedIn } from "@/lib/api";
 import { nextPayoutPath, type NextPayout } from "@/lib/payouts";
 import { usePolling } from "@/lib/use-polling";
 
-import { PayoutMessage, PayoutProblems } from "./payout-messages";
+import { Message } from "./message";
+import { PayoutProblems } from "./payout-messages";
 
 const CHECK_EVERY_MS = 60_000;
 
@@ -44,7 +45,7 @@ export function HomePayouts({
   return (
     <>
       {payout.account === "none" && (
-        <PayoutMessage
+        <Message
           title="Your money is waiting"
           text={
             isOwner
@@ -53,7 +54,7 @@ export function HomePayouts({
           }
         >
           {isOwner && link("Add a payout account")}
-        </PayoutMessage>
+        </Message>
       )}
       <PayoutProblems payout={payout} isOwner={isOwner}>
         {link("Go to payouts")}

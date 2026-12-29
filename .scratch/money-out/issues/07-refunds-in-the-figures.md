@@ -4,9 +4,9 @@
 
 **Blocked by:** 03 (When a payout doesn't go through), 06 (Refund a payment)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Home shows refunds for the chosen period or day on their own line; sales totals and the calendar don't change
-- [ ] A failed refund doesn't count, and Home tells owners and admins why it failed
-- [ ] Payout details include refunds and money that came back, and the parts still add up to the amount
-- [ ] The Payments list shows which payments were refunded, in part or in full
+- [x] Home shows refunds for the chosen period or day on their own line; sales totals and the calendar don't change
+- [x] A failed refund doesn't count, and Home tells owners and admins why it failed
+- [x] Payout details include refunds and money that came back, and the parts still add up to the amount
+- [x] The Payments list shows which payments were refunded, in part or in full

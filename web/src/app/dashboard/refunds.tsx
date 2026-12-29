@@ -11,6 +11,7 @@ import type { Payment } from "@/lib/payments";
 import {
   canRefund,
   refundsPath,
+  WHY_REFUND_FAILED,
   type Refund,
   type RefundList,
   type Shop,
@@ -27,12 +28,6 @@ const STATUSES = {
   sending: "On its way",
   refunded: "Refunded",
   failed: "Failed",
-};
-
-const WHY_FAILED = {
-  account: "The customer's wallet or card couldn't receive the money.",
-  provider: "Something went wrong at the company that sends the money.",
-  not_sent: "It didn't reach the company that sends the money.",
 };
 
 /** The refunds of a paid payment, and the steps to make one */
@@ -131,7 +126,7 @@ function One({ refund }: { refund: Refund }) {
     [
       "Why it failed",
       status === "failed" &&
-        `${WHY_FAILED[refund.failure_reason ?? "provider"]} The money is back in your balance.`,
+        `${WHY_REFUND_FAILED[refund.failure_reason ?? "provider"]} The money is back in your balance.`,
     ],
     ["Made by", refund.made_by],
     ["Started", dateAndTime(refund.created_at)],

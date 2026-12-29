@@ -94,7 +94,8 @@ class Payout(SQLModel, table=True):
         # At most one for each payday, however often the job runs
         UniqueConstraint("merchant_id", "payday"),
         CheckConstraint(
-            "amount > 0 and amount = sales - fees - held_back + released + left_over",
+            "amount > 0 and amount = sales - fees - refunds - held_back + released"
+            " + left_over",
             name="payout_amount",
         ),
         Index("ix_payout_merchant_id_created_at", "merchant_id", "created_at", "id"),
@@ -116,10 +117,12 @@ class Payout(SQLModel, table=True):
     amount: int = Field(sa_type=BigInteger)
     sales: int = Field(sa_type=BigInteger)
     fees: int = Field(sa_type=BigInteger)
+    refunds: int = Field(default=0, sa_type=BigInteger)
     # Part of these payments that waits, and what waited from earlier ones
     held_back: int = Field(default=0, sa_type=BigInteger)
     released: int = Field(default=0, sa_type=BigInteger)
-    # Not from these payments, like an earlier payout that failed
+    # Came back: earlier payouts that failed, and refunds that failed after a payout
+    # had counted them
     left_over: int = Field(sa_type=BigInteger)
 
     status: PayoutStatus = Field(default=PayoutStatus.SENDING)

@@ -38,3 +38,8 @@ def period_range(period: Period, now: datetime) -> Range:
     if period == Period.THIS_MONTH:
         return month_range(today)
     return month_range(today.replace(day=1) - timedelta(days=1))
+
+
+def view_range(period: Period, day: date | None, now: datetime) -> Range:
+    """What Home shows: one day if there is one, or else the period"""
+    return day_range(day) if day else period_range(period, now)

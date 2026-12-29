@@ -1,4 +1,5 @@
 import type { Receipt } from "./checkout";
+import type { FailedRefund } from "./refunds";
 import { weekdayAndDate } from "./time";
 
 export type Payment = Pick<
@@ -33,6 +34,11 @@ export type Period = keyof typeof PERIODS;
 export const STATUSES = { paid: "Paid", pending: "Waiting", failed: "Not paid" };
 
 export type Status = keyof typeof STATUSES;
+
+export function statusText({ status, amount, refunded }: Payment): string {
+  if (!refunded) return STATUSES[status];
+  return refunded === amount ? "Refunded" : "Partly refunded";
+}
 
 export type PaymentPage = {
   payments: Payment[];
@@ -78,6 +84,11 @@ export type Home = {
   day: string | null;
   total: number;
   count: number;
+  /** Refunds made in this period, without failed ones */
+  refunded: number;
+  refund_count: number;
+  /** Only for those who can refund */
+  failed_refunds: FailedRefund[];
   payments: Payment[];
   newest_paid: Payment | null;
   today: string;

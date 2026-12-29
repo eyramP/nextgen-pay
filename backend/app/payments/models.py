@@ -216,6 +216,23 @@ class Refund(SQLModel, table=True):
         UniqueConstraint("merchant_id", "idempotency_key"),
         CheckConstraint("amount > 0", name="refund_amount"),
         Index("ix_refund_payment_id", "payment_id"),
+        Index("ix_refund_merchant_id_created_at", "merchant_id", "created_at"),
+        Index(
+            "ix_refund_failed",
+            "merchant_id",
+            "completed_at",
+            postgresql_where=text("status = 'FAILED'"),
+        ),
+        Index(
+            "ix_refund_payout_id",
+            "payout_id",
+            postgresql_where=text("payout_id is not null"),
+        ),
+        Index(
+            "ix_refund_not_in_a_payout",
+            "merchant_id",
+            postgresql_where=text("status != 'FAILED' and payout_id is null"),
+        ),
         Index(
             "ix_refund_next_check_at",
             "next_check_at",
@@ -229,6 +246,14 @@ class Refund(SQLModel, table=True):
     payment_id: uuid.UUID = Field(foreign_key="payment.id")
     made_by: uuid.UUID | None = Field(
         default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    # The payout it was taken from, or that would have been larger without it.
+    # Set before that payout itself is saved
+    payout_id: uuid.UUID | None = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("payout.id", deferrable=True, initially="DEFERRED")
+        ),
     )
     idempotency_key: str = Field(max_length=100)
     amount: int = Field(sa_type=BigInteger)  # pesewas

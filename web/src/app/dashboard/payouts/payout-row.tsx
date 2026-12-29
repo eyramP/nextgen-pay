@@ -30,7 +30,8 @@ export function PayoutRow({
   path: string;
   shop: Shop;
 }) {
-  const { status, sales, fees, held_back, released, left_over } = payout;
+  const { status, sales, fees, refunds, held_back, released, left_over } =
+    payout;
   const rows = [
     [
       "Why it failed",
@@ -44,9 +45,10 @@ export function PayoutRow({
     ],
     ["Customers paid", cedis(sales)],
     ["Our fees", cedis(-fees)],
+    ["Refunds", refunds > 0 && cedis(-refunds)],
     ["Held back", held_back > 0 && cedis(-held_back)],
     ["Released from earlier", released > 0 && cedis(released)],
-    ["From before, less refunds", left_over !== 0 && cedis(left_over)],
+    ["Came back to your balance", left_over !== 0 && cedis(left_over)],
     ["Payout", cedis(payout.amount)],
     [
       status === "waiting" ? "Goes to" : "Sent to",

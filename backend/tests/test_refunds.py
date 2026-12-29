@@ -76,6 +76,7 @@ async def settle(db, seconds: int = 10) -> None:
         update(Refund).values(
             next_check_at=Refund.next_check_at - past - timedelta(seconds=10),
             created_at=Refund.created_at - past,
+            completed_at=Refund.completed_at - past,
         )
     )
     await db.exec(
@@ -461,9 +462,10 @@ async def test_a_hold_that_was_partly_refunded_is_released(ama, shop, outbox, db
         assert (await refund(ama, shop, id, 10_00)).status_code == 201
     assert await pay_if_due(SEVEN + 7 * DAY) == 1
     payout = (await payouts(ama, shop))[0]
-    assert payout["released"] == 8_82 + 19_61
+    # Also what the refund freed
+    assert payout["released"] == 9_80 + 19_61
     assert payout["amount"] == 9_80 + 19_61 - 10_00
-    assert payout["amount"] == payout["released"] + payout["left_over"]
+    assert payout["amount"] == payout["released"] - payout["refunds"]
     assert await balance(ama, shop) == 0
 
 

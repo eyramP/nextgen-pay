@@ -20,12 +20,14 @@ export const WHY_FAILED: Record<PayoutFailure, string> = {
 export type Payout = {
   id: string;
   amount: number;
-  /** What customers paid. amount = sales - fees - held_back + released + left_over */
+  /** What customers paid. amount = sales - fees - refunds - held_back + released + left_over */
   sales: number;
   fees: number;
+  refunds: number;
   /** Part of these payments that waits, and what waited from earlier ones */
   held_back: number;
   released: number;
+  /** Came back from payouts and refunds that failed */
   left_over: number;
   status: "waiting" | "sending" | "paid" | "failed";
   failure_reason: PayoutFailure | null;

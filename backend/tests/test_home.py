@@ -64,6 +64,9 @@ async def test_a_new_shop(ama, shop):
         "count": 0,
         "payments": [],
         "newest_paid": None,
+        "refunded": 0,
+        "refund_count": 0,
+        "failed_refunds": [],
     }
 
 
