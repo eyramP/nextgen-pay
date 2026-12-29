@@ -88,6 +88,10 @@ async def _sql(*statements: str) -> None:
         # More money added to an old transaction
         ["insert into ledgerentry (transaction_id, account_id, amount) "
          "select transaction_id, account_id, 5 from ledgerentry limit 1"],
+        # The same, but balanced
+        ["insert into ledgerentry (transaction_id, account_id, amount) "
+         "select transaction_id, account_id, x from ledgerentry, "
+         "(values (5), (-5)) as v(x) where amount > 0"],
         # A transaction with nothing in it
         ["insert into ledgertransaction (key, created_at) values ('empty', now())"],
         ["update ledgerentry set amount = amount * 2"],

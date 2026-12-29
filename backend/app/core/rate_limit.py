@@ -73,6 +73,15 @@ async def limit_auth(request: Request, action: str, email: str | None = None) ->
     )
 
 
+async def limit_prompts(phone: str) -> None:
+    """Stops anyone from sending a stranger prompt after prompt until they pay"""
+    await _hit(
+        _key("prompt", phone),
+        settings.PROMPTS_PER_PHONE,
+        settings.PROMPT_WINDOW_MINUTES * 60,
+    )
+
+
 async def clear_auth_limit(request: Request, action: str, email: str) -> None:
     try:
         await redis_client.delete(_key(action, client_ip(request), email))

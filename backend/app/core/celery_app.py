@@ -35,7 +35,9 @@ celery_app.conf.update(
     task_default_queue="nextgen_tasks",
     task_create_missing_queues=True,
     worker_max_tasks_per_child=1000,
-    worker_max_memory_per_child=50000,
+    # KB. The app alone needs about 110,000, and a lower limit restarts every worker
+    # process after each task
+    worker_max_memory_per_child=300_000,
     worker_log_format="[%(asctime)s: %(levelname)s/%(processName)s] %(message)s",
     worker_task_log_format="[%(asctime)s: %(levelname)s/%(processName)s][%(task_name)s(%(task_id)s)] %(message)s",
 )

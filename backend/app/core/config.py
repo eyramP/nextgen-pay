@@ -10,6 +10,8 @@ LOCAL_DEFAULTS = {
     "COOKIE_SECURE": False,
     # The local web app sends every request from one address
     "AUTH_ATTEMPTS_PER_IP": 300,
+    # So one test number can be used again and again
+    "PROMPTS_PER_PHONE": 100,
 }
 
 
@@ -71,6 +73,9 @@ class Settings(BaseSettings):
     # Sign-in attempts allowed from one address, across all accounts
     AUTH_ATTEMPTS_PER_IP: int = 30
     AUTH_IP_WINDOW_MINUTES: int = 15
+    # Payment prompts one phone number can get, from all merchants together
+    PROMPTS_PER_PHONE: int = 5
+    PROMPT_WINDOW_MINUTES: int = 10
     # How long a link to a private document works
     PRIVATE_IMAGE_LINK_MINUTES: int = 5
 

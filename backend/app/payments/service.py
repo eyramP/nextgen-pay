@@ -12,6 +12,7 @@ from backend.app.core.db import async_session
 from backend.app.core.errors import api_error
 from backend.app.core.logging import get_logger
 from backend.app.core.money import cedis, percentage_fee
+from backend.app.core.rate_limit import limit_prompts
 from backend.app.ledger import service as ledger
 from backend.app.merchants.models import Merchant
 from backend.app.merchants.service import lock_merchant
@@ -102,6 +103,7 @@ async def request_payment(
         return existing
 
     await _check_limits(merchant, data.amount, session)
+    await limit_prompts(data.customer_phone)
     now = utc_now()
     payment = Payment(
         merchant_id=merchant_id,
@@ -126,6 +128,10 @@ async def request_payment(
     except (ProviderUnavailable, TimeoutError):
         # The customer may have been asked. The regular checks will find out
         logger.warning(f"No answer when sending payment {payment.id}")
+        return payment
+    except Exception as e:
+        # The payment is saved, so an error here would invite a second one
+        logger.opt(exception=e).error(f"Could not send payment {payment.id}")
         return payment
     return await apply_result(payment.id, result, session)
 

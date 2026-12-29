@@ -152,6 +152,37 @@ async def test_a_slow_provider_does_not_hang_the_request(ama, shop, db, monkeypa
     assert r.status_code == 201 and r.json()["status"] == "pending"
 
 
+async def test_an_unexpected_error_does_not_hide_a_saved_payment(
+    ama, shop, db, monkeypatch
+):
+    real = Simulator.charge
+
+    async def charged_then_broken(self, *args):
+        await real(self, *args)
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(Simulator, "charge", charged_then_broken)
+    r = await pay(ama, shop)
+    assert r.status_code == 201 and r.json()["status"] == "pending"
+    await later(db, 10)
+    assert await balance(ama, shop) == 98_05
+
+
+async def test_one_phone_gets_only_so_many_prompts(ama, outbox, shop, monkeypatch):
+    monkeypatch.setattr(settings, "PROMPTS_PER_PHONE", 2)
+    assert (await pay(ama, shop, key="first-key")).status_code == 201
+    # A repeat sends no prompt, so it does not count
+    assert (await pay(ama, shop, key="first-key")).status_code == 201
+    assert (await pay(ama, shop, phone="+233 24 412 3456")).status_code == 201
+    assert (await pay(ama, shop)).status_code == 429
+    assert (await pay(ama, shop, phone="0201234567")).status_code == 201
+    # Another merchant cannot get around it
+    await activated(outbox, "kofi@example.com")
+    kofi = await log_in(outbox, "kofi@example.com", ip="10.0.0.2")
+    mine = (await kofi.get(f"{AUTH}/me")).json()["merchants"][0]["merchant_id"]
+    assert (await pay(kofi, f"/api/v1/merchants/{mine}")).status_code == 429
+
+
 async def test_one_broken_payment_does_not_stop_the_others(
     ama, shop, db, monkeypatch
 ):
