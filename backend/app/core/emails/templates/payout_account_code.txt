@@ -1,0 +1,21 @@
+{% extends "base.txt" %}
+
+{% block header %} Confirm your payout account {% endblock %}
+
+{% block content %}
+Hello,
+
+Someone signed in as you wants the money of {{ business_name }} sent to:
+
+{{ account }}
+{{ holder_name }}
+
+If this is right, enter this code:
+
+{{ code }}
+
+It works for {{ expiry_time }} minutes. Never give it to anyone, not even to us.
+
+If this wasn't you, don't use the code. Change your password now and contact our support team.
+
+{% endblock %}

@@ -13,6 +13,7 @@ from backend.app.core.logging import get_logger
 from backend.app.core.rate_limit import redis_client
 from backend.app.payments.checkout import router as checkout_router
 from backend.app.payments.routes import router as payments_router
+from backend.app.payouts.routes import router as payouts_router
 
 logger = get_logger()
 
@@ -122,4 +123,5 @@ api_router = APIRouter(prefix=settings.API_V1_STR)
 api_router.include_router(auth_router)
 api_router.include_router(payments_router)
 api_router.include_router(checkout_router)
+api_router.include_router(payouts_router)
 app.include_router(api_router)

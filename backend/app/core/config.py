@@ -13,6 +13,8 @@ LOCAL_DEFAULTS = {
     # So one test number can be used again and again
     "PROMPTS_PER_PHONE": 100,
     "CHECKOUTS_PER_VISITOR": 300,
+    "NAME_CHECKS_PER_PERSON": 100,
+    "PAYOUT_CODES_PER_PERSON": 100,
 }
 
 
@@ -80,6 +82,10 @@ class Settings(BaseSettings):
     # Payments one address can start at one shop
     CHECKOUTS_PER_VISITOR: int = 20
     CHECKOUT_WINDOW_MINUTES: int = 10
+    # Account holders' names one person can look up, and codes they can ask for
+    NAME_CHECKS_PER_PERSON: int = 10
+    PAYOUT_CODES_PER_PERSON: int = 5
+    PAYOUT_ACCOUNT_WINDOW_MINUTES: int = 60
     # How long a link to a private document works
     PRIVATE_IMAGE_LINK_MINUTES: int = 5
 

@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from backend.app.core.config import settings
 from backend.app.core.emails.config import TEMPLATES_DIR
@@ -9,7 +9,11 @@ from backend.app.core.tasks.email import send_email_task
 
 logger = get_logger()
 
-email_env = Environment(loader=FileSystemLoader(TEMPLATES_DIR), autoescape=True)
+email_env = Environment(
+    loader=FileSystemLoader(TEMPLATES_DIR),
+    # Not the plain text ones, where & would become &amp;
+    autoescape=select_autoescape(["html"]),
+)
 
 
 def queue_email(template: str, subject: str, to: str, **context) -> None:
@@ -57,6 +61,21 @@ def send_login_otp_email(email: str, otp: str) -> None:
         "Your sign-in code",
         email,
         otp=otp,
+        expiry_time=settings.OTP_EXPIRATION_MINUTES,
+    )
+
+
+def send_payout_account_code_email(
+    email: str, code: str, business_name: str, account: str, holder_name: str
+) -> None:
+    queue_email(
+        "payout_account_code",
+        "Confirm your payout account",
+        email,
+        code=code,
+        business_name=business_name,
+        account=account,
+        holder_name=holder_name,
         expiry_time=settings.OTP_EXPIRATION_MINUTES,
     )
 

@@ -99,6 +99,24 @@ async def limit_checkouts(visitor: str, merchant_id: uuid.UUID) -> None:
     )
 
 
+async def limit_name_checks(user_id: uuid.UUID) -> None:
+    """Or anyone with a shop could find the name behind any number"""
+    await _hit(
+        _key("name-check", str(user_id)),
+        settings.NAME_CHECKS_PER_PERSON,
+        settings.PAYOUT_ACCOUNT_WINDOW_MINUTES * 60,
+    )
+
+
+async def limit_payout_codes(user_id: uuid.UUID) -> None:
+    """Each code allows a few guesses, so the codes are counted too"""
+    await _hit(
+        _key("payout-code", str(user_id)),
+        settings.PAYOUT_CODES_PER_PERSON,
+        settings.PAYOUT_ACCOUNT_WINDOW_MINUTES * 60,
+    )
+
+
 async def clear_auth_limit(request: Request, action: str, email: str) -> None:
     try:
         await redis_client.delete(_key(action, client_ip(request), email))

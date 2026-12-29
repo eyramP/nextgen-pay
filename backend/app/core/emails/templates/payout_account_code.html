@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %} Confirm your payout account {% endblock %}
+
+{% block header %} Confirm your payout account {% endblock %}
+
+{% block content %}
+<p>Hello,</p>
+
+<p>Someone signed in as you wants the money of <strong>{{ business_name }}</strong> sent to:</p>
+
+<p><strong>{{ account }}</strong><br>{{ holder_name }}</p>
+
+<p>If this is right, enter this code:</p>
+<h2 style="text-align: center; padding: 10px; background-color: #f8f9fa; border-radius: 5px;">{{ code }}</h2>
+
+<p>It works for {{ expiry_time }} minutes. Never give it to anyone, not even to us.</p>
+
+<p>If this wasn't you, don't use the code. Change your password now and contact our support team.</p>
+
+{% endblock %}

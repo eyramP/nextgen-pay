@@ -24,6 +24,12 @@ export type Me = {
 export const canTakePayments = (shop: Me["merchants"][number]) =>
   shop.permissions.includes("request_payment");
 
+export const canSeePayouts = (shop: Me["merchants"][number]) =>
+  shop.permissions.includes("view_balance");
+
+export const canManagePayouts = (shop: Me["merchants"][number]) =>
+  shop.permissions.includes("manage_payouts");
+
 /** Reads the API as the signed-in person, who it checks on every request. */
 export async function signedInGet<T>(path: string): Promise<T> {
   const token = (await cookies()).get(ACCESS_COOKIE)?.value;

@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -42,10 +43,13 @@ function GetPaidLink({ children }: { children: string }) {
 export function LiveHome({
   merchant,
   canTakePayments,
+  needsPayoutAccount,
   first,
 }: {
   merchant: Me["merchants"][number];
   canTakePayments: boolean;
+  /** Only for the owner, who can add one */
+  needsPayoutAccount: boolean;
   first: Home;
 }) {
   const router = useRouter();
@@ -137,6 +141,21 @@ export function LiveHome({
       <p role="status" className="sr-only">
         {news}
       </p>
+
+      {needsPayoutAccount && home.newest_paid && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-input p-5">
+          <div>
+            <h2 className="text-xl font-bold">Your money is waiting</h2>
+            <p>Tell us where to send it. We keep it for you until then.</p>
+          </div>
+          <Link
+            href="/dashboard/payouts"
+            className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4")}
+          >
+            Add a payout account
+          </Link>
+        </div>
+      )}
 
       {isNew && problem}
       {isNew ? (
