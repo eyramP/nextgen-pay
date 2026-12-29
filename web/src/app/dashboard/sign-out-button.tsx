@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { post } from "@/lib/api";
+import { signOut } from "@/lib/notifications";
 
 export function SignOutButton() {
   const [failed, setFailed] = useState(false);
@@ -19,7 +19,7 @@ export function SignOutButton() {
         className="h-11 px-4"
         onClick={async () => {
           try {
-            await post("/auth/logout");
+            await signOut();
             // A full page load, so no account details stay in memory
             // eslint-disable-next-line @next/next/no-location-assign-relative-destination
             window.location.assign("/login");

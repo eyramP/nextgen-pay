@@ -30,6 +30,10 @@ export const canSeePayouts = (shop: Me["merchants"][number]) =>
 export const canManagePayouts = (shop: Me["merchants"][number]) =>
   shop.permissions.includes("manage_payouts");
 
+/** The same as who hears about anything in the API. Developers don't */
+export const hearsNews = (shop: Me["merchants"][number]) =>
+  canTakePayments(shop) || canSeePayouts(shop);
+
 /** Reads the API as the signed-in person, who it checks on every request. */
 export async function signedInGet<T>(path: string): Promise<T> {
   const token = (await cookies()).get(ACCESS_COOKIE)?.value;

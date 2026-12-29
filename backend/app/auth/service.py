@@ -25,6 +25,7 @@ from backend.app.core.errors import api_error
 from backend.app.core.logging import get_logger
 from backend.app.merchants.models import MerchantMember, MerchantRole
 from backend.app.merchants.service import new_merchant
+from backend.app.notifications.service import forget_sessions
 
 logger = get_logger()
 
@@ -216,11 +217,13 @@ async def get_session_user(
 
 
 async def _revoke_sessions(session: AsyncSession, *conditions: Any) -> None:
-    await session.exec(
+    ended = await session.exec(
         update(UserSession)
         .where(col(UserSession.revoked_at).is_(None), *conditions)
         .values(revoked_at=utc_now())
+        .returning(col(UserSession.id))
     )
+    await forget_sessions(list(ended.scalars()), session)
 
 
 async def end_session(token: str, type: str, session: AsyncSession) -> None:

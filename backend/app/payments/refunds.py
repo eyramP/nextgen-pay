@@ -21,6 +21,7 @@ from backend.app.core.logging import get_logger
 from backend.app.core.money import cedis
 from backend.app.ledger import service as ledger
 from backend.app.merchants.service import lock_merchant
+from backend.app.notifications.service import Event, notify
 from backend.app.payments.models import (
     Payment,
     PaymentStatus,
@@ -44,6 +45,7 @@ from backend.app.payments.service import (
     PROVIDER_TIMEOUT_SECONDS,
     get_payment,
 )
+from backend.app.payments.simulator import SIMULATOR
 
 logger = get_logger()
 
@@ -220,6 +222,14 @@ async def apply_result(refund_id: uuid.UUID, result: RefundResult) -> None:
             session,
         )
         await session.commit()
+    if refund.status == RefundStatus.FAILED:
+        notify(
+            Event.REFUND_FAILED,
+            merchant_id,
+            refund_id,
+            refund.amount,
+            simulated=refund.provider == SIMULATOR,
+        )
 
 
 async def _check(refund_id: uuid.UUID, provider: str) -> None:

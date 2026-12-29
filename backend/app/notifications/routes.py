@@ -1,0 +1,81 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+
+from backend.app.auth.deps import CurrentSession, CurrentUser, DbSession
+from backend.app.auth.schema import Message
+from backend.app.core.config import settings
+from backend.app.merchants.deps import require_permission
+from backend.app.merchants.models import MerchantMember
+from backend.app.merchants.permissions import Permission
+from backend.app.notifications import service
+from backend.app.notifications.schema import (
+    Choices,
+    FirebaseConfig,
+    Installation,
+    KindChoice,
+    NotificationConfig,
+    Switch,
+)
+
+router = APIRouter(tags=["notifications"])
+
+# Everyone in the team. Which kinds they get depends on their role
+Member = Annotated[
+    MerchantMember, Depends(require_permission(Permission.VIEW_PAYMENTS))
+]
+
+
+@router.get("/notifications/config")
+async def get_config() -> NotificationConfig:
+    if not service.switched_on():
+        return NotificationConfig(firebase=None)
+    return NotificationConfig(
+        firebase=FirebaseConfig(
+            project_id=settings.FIREBASE_PROJECT_ID,
+            api_key=settings.FIREBASE_API_KEY,
+            app_id=settings.FIREBASE_APP_ID,
+            sender_id=settings.FIREBASE_SENDER_ID,
+            vapid_key=settings.FIREBASE_VAPID_KEY,
+        )
+    )
+
+
+@router.post("/notifications/devices")
+async def register_device(
+    data: Installation, signed_in: CurrentSession, session: DbSession
+) -> Message:
+    user, session_id = signed_in
+    await service.register(user.id, session_id, data.installation_id, session)
+    return Message(message="Notifications are on")
+
+
+@router.post("/notifications/devices/forget")
+async def forget_device(
+    data: Installation, user: CurrentUser, session: DbSession
+) -> Message:
+    await service.forget(user.id, data.installation_id, session)
+    return Message(message="Notifications are off on this device")
+
+
+async def _choices(member: MerchantMember, session: DbSession) -> Choices:
+    off = await service.switched_off(member, session)
+    return Choices(
+        kinds=[
+            KindChoice(
+                kind=kind, on=kind not in off, always_on=kind in service.ALWAYS_ON
+            )
+            for kind in service.kinds_for(member)
+        ]
+    )
+
+
+@router.get("/merchants/{merchant_id}/notifications")
+async def get_choices(member: Member, session: DbSession) -> Choices:
+    return await _choices(member, session)
+
+
+@router.post("/merchants/{merchant_id}/notifications")
+async def switch_kind(data: Switch, member: Member, session: DbSession) -> Choices:
+    await service.switch(member, data.kind, data.on, session)
+    return await _choices(member, session)

@@ -81,7 +81,9 @@ httpcore==1.0.9
 httptools==0.9.0
     # via uvicorn
 httpx==0.29.0
-    # via fastapi-mail
+    # via
+    #   -r backend/requirements.in
+    #   fastapi-mail
 humanize==4.17.0
     # via flower
 idna==3.22

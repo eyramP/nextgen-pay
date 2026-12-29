@@ -5,10 +5,13 @@ import { SimulatedBanner } from "@/components/simulated-banner";
 import { SITE_NAME } from "@/lib/config";
 import { canSeePayouts, getMe } from "@/lib/session";
 
+import { KeepNotifications } from "./keep-notifications";
 import { Menu } from "./menu";
 import { SignOutButton } from "./sign-out-button";
 
-export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
+export default function DashboardLayout({
+  children,
+}: LayoutProps<"/dashboard">) {
   return (
     <>
       <div className="print:hidden">
@@ -30,11 +33,19 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
 
 async function MyMenu() {
   let payouts = false;
+  let user = "";
   try {
-    payouts = (await getMe()).merchants.some(canSeePayouts);
+    const me = await getMe();
+    payouts = me.merchants.some(canSeePayouts);
+    user = me.id;
   } catch (e) {
     unstable_rethrow(e); // goes to the sign-in page, for example
     // An error here would replace the whole page, and the page has its own
   }
-  return <Menu payouts={payouts} />;
+  return (
+    <>
+      <Menu payouts={payouts} />
+      {user && <KeepNotifications user={user} />}
+    </>
+  );
 }

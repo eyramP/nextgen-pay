@@ -70,6 +70,15 @@ class Settings(BaseSettings):
     CLOUDINARY_API_KEY: str = ""
     CLOUDINARY_API_SECRET: str = ""
 
+    # Push notifications. Without all of these they are not offered. See the README
+    FIREBASE_PROJECT_ID: str = ""
+    FIREBASE_API_KEY: str = ""
+    FIREBASE_APP_ID: str = ""
+    FIREBASE_SENDER_ID: str = ""
+    FIREBASE_VAPID_KEY: str = ""
+    FIREBASE_CLIENT_EMAIL: str = ""
+    FIREBASE_PRIVATE_KEY: str = Field(default="", repr=False)
+
     MAX_FILE_SIZE: int = 5 * 1024 * 1024
     MAX_DIMENSION: int = 4096
 

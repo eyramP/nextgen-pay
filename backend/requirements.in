@@ -8,6 +8,7 @@ email-validator
 fastapi
 fastapi-mail
 flower
+httpx
 Jinja2
 loguru==0.7.3
 pillow

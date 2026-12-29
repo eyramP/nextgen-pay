@@ -26,6 +26,7 @@ from backend.app.core.money import percentage_fee
 from backend.app.core.rate_limit import limit_checkouts, limit_prompts
 from backend.app.ledger import service as ledger
 from backend.app.merchants.service import lock_merchant
+from backend.app.notifications.service import Event, notify
 from backend.app.payments.limits import check_limits
 from backend.app.payments.models import (
     FailureReason,
@@ -153,6 +154,7 @@ async def apply_result(
             .execution_options(populate_existing=True)
         )
     ).one()
+    newly_paid = False
 
     if result.card and payment.status != PaymentStatus.PAID:
         payment.card_brand = result.card.brand
@@ -167,6 +169,7 @@ async def apply_result(
             )
         else:
             # Also when we had marked it failed: the money did arrive
+            newly_paid = True
             payment.status = PaymentStatus.PAID
             payment.failure_reason = None
             payment.completed_at = utc_now()
@@ -196,6 +199,14 @@ async def apply_result(
         _fail(payment, FailureReason.NOT_SENT)
 
     await session.commit()
+    if newly_paid:
+        notify(
+            Event.PAYMENT_RECEIVED,
+            payment.merchant_id,
+            payment.id,
+            payment.amount,
+            simulated=payment.provider == SIMULATOR,
+        )
     return payment
 
 

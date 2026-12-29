@@ -76,6 +76,7 @@ celery_app.autodiscover_tasks(
     packages=[
         "backend.app.core.tasks",
         "backend.app.moneycheck",
+        "backend.app.notifications",
         "backend.app.payments",
         "backend.app.payouts",
     ],

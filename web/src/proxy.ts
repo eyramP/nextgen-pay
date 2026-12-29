@@ -18,7 +18,13 @@ export async function proxy(request: NextRequest) {
     : null;
   const setCookie = reply?.ok ? reply.headers.get("set-cookie") : null;
   if (!setCookie) {
-    return NextResponse.redirect(new URL("/login", request.url));
+    const login = new URL("/login", request.url);
+    const { pathname, search } = request.nextUrl;
+    // To go on from there, like after pressing a notification
+    if (pathname !== "/dashboard") {
+      login.searchParams.set("next", pathname + search);
+    }
+    return NextResponse.redirect(login);
   }
 
   // For the page being rendered now, and for the browser from here on

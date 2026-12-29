@@ -1,3 +1,4 @@
+import uuid
 from typing import Annotated
 
 from fastapi import Cookie, Depends
@@ -11,16 +12,22 @@ from backend.app.core.db import get_session
 DbSession = Annotated[AsyncSession, Depends(get_session)]
 
 
-async def get_current_user(
+async def get_current_session(
     session: DbSession,
     access_token: Annotated[
         str | None, Cookie(alias=settings.COOKIE_ACCESS_NAME)
     ] = None,
-) -> User:
-    user, _ = await service.get_session_user(
+) -> tuple[User, uuid.UUID]:
+    return await service.get_session_user(
         access_token, settings.COOKIE_ACCESS_NAME, session
     )
-    return user
+
+
+CurrentSession = Annotated[tuple[User, uuid.UUID], Depends(get_current_session)]
+
+
+async def get_current_user(signed_in: CurrentSession) -> User:
+    return signed_in[0]
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]

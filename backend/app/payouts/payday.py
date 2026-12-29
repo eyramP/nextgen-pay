@@ -16,6 +16,7 @@ from backend.app.core.errors import api_error
 from backend.app.core.logging import get_logger
 from backend.app.ledger import service as ledger
 from backend.app.merchants.service import lock_merchant
+from backend.app.notifications.service import Event, notify
 from backend.app.payments import service as payments
 from backend.app.payments.periods import day_range
 from backend.app.payments.providers import NOT_SENT_AFTER, next_check
@@ -35,6 +36,7 @@ from backend.app.payouts.providers import (
 )
 from backend.app.payouts.schema import FailedPayout, Hold, NextPayout, Release
 from backend.app.payouts.service import get_accounts
+from backend.app.payouts.simulator import SIMULATOR
 from backend.app.payouts.workdays import (
     first_workday,
     holidays_since,
@@ -132,6 +134,7 @@ async def _pay_shops(
                     payout, account = started
                     payouts.append(payout)
                     if payout.status == PayoutStatus.WAITING:
+                        _notify(payout, Event.PAYOUT_WAITING)
                         await email_owner(payout.id)
                     else:
                         await _send(payout, account)
@@ -316,8 +319,19 @@ async def apply_result(payout_id: uuid.UUID, result: PayoutResult) -> None:
             due = _payout_time(await _next_payday(session))
             account, _ = await get_accounts(payout.merchant_id, session, at=due)
             changed = account is not None and account.id != payout.account_id
+    _notify(payout, Event.PAYOUT_FAILED if failed else Event.PAYOUT_SENT)
     if failed:
         await email_owner(payout_id, account if changed else None)
+
+
+def _notify(payout: Payout, event: Event) -> None:
+    notify(
+        event,
+        payout.merchant_id,
+        payout.id,
+        payout.amount,
+        simulated=payout.provider == SIMULATOR,
+    )
 
 
 async def _check(payout_id: uuid.UUID, provider: str) -> None:

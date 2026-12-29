@@ -13,6 +13,7 @@ from backend.app.core.errors import api_error
 from backend.app.core.logging import get_logger
 from backend.app.core.rate_limit import limit_name_checks, limit_payout_codes
 from backend.app.merchants.service import get_merchant, lock_merchant, owner_emails
+from backend.app.notifications.service import Event, notify
 from backend.app.payouts.institutions import (
     INSTITUTIONS,
     account_name,
@@ -243,6 +244,12 @@ async def confirm(
     await session.commit()
     if in_use:
         logger.info(f"Merchant {merchant_id} changes its account, asked by {user_id}")
+        notify(
+            Event.ACCOUNT_CHANGED,
+            merchant_id,
+            draft.id,
+            simulated=draft.provider == SIMULATOR,
+        )
         await _email_about_change(in_use, draft, session)
     else:
         logger.info(f"Merchant {merchant_id} has a payout account, added by {user_id}")

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { CONFIG_PATH, type NotificationConfig } from "@/lib/notifications";
 import { homePath, type Home } from "@/lib/payments";
 import { nextPayoutPath, type NextPayout } from "@/lib/payouts";
 import {
@@ -8,6 +9,7 @@ import {
   canSeePayouts,
   canTakePayments,
   getMe,
+  hearsNews,
   signedInGet,
   type Me,
 } from "@/lib/session";
@@ -42,7 +44,8 @@ async function Account() {
 
 async function ShopHome({ merchant }: { merchant: Me["merchants"][number] }) {
   const id = merchant.merchant_id;
-  const [first, firstPayout] = await Promise.all([
+  const [{ firebase }, first, firstPayout] = await Promise.all([
+    signedInGet<NotificationConfig>(CONFIG_PATH),
     signedInGet<Home>(homePath(id, "today")),
     canSeePayouts(merchant)
       ? signedInGet<NextPayout>(nextPayoutPath(id))
@@ -53,6 +56,7 @@ async function ShopHome({ merchant }: { merchant: Me["merchants"][number] }) {
       merchant={merchant}
       canTakePayments={canTakePayments(merchant)}
       canManagePayouts={canManagePayouts(merchant)}
+      canGetNotifications={!!firebase && hearsNews(merchant)}
       firstPayout={firstPayout}
       first={first}
     />

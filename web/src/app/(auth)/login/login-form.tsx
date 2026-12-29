@@ -2,13 +2,9 @@
 
 import { useState } from "react";
 
-import {
-  AuthForm,
-  Field,
-  PageTitle,
-  TextLink,
-} from "@/components/auth-form";
+import { AuthForm, Field, PageTitle, TextLink } from "@/components/auth-form";
 import { Button } from "@/components/ui/button";
+import { pageAfterSignIn } from "@/lib/after-sign-in";
 import { post } from "@/lib/api";
 
 export function LoginForm() {
@@ -26,8 +22,9 @@ export function LoginForm() {
           onSend={async ({ otp }) => {
             await post("/auth/login/verify", { email, otp });
             // A full page load, so nothing from this form stays in memory
-            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-            window.location.assign("/dashboard");
+            window.location.assign(
+              pageAfterSignIn(window.location.search, window.location.origin),
+            );
           }}
         >
           <Field

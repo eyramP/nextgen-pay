@@ -11,6 +11,7 @@ from backend.app.core.db import engine, init_db
 from backend.app.core.health import ServiceStatus, health_checker
 from backend.app.core.logging import get_logger
 from backend.app.core.rate_limit import redis_client
+from backend.app.notifications.routes import router as notifications_router
 from backend.app.payments.checkout import router as checkout_router
 from backend.app.payments.routes import router as payments_router
 from backend.app.payouts.routes import router as payouts_router
@@ -124,4 +125,5 @@ api_router.include_router(auth_router)
 api_router.include_router(payments_router)
 api_router.include_router(checkout_router)
 api_router.include_router(payouts_router)
+api_router.include_router(notifications_router)
 app.include_router(api_router)
