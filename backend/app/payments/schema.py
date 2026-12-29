@@ -5,7 +5,12 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints, computed_field
 
-from backend.app.payments.models import Channel, FailureReason, PaymentStatus
+from backend.app.payments.models import (
+    Channel,
+    FailureReason,
+    PaymentStatus,
+    RequestStatus,
+)
 from backend.app.payments.periods import Period
 from backend.app.payments.simulator import SIMULATOR
 
@@ -21,17 +26,45 @@ def ghana_mobile(value: str) -> str:
     return "233" + match.group(1)
 
 
-class PaymentRequest(BaseModel):
-    # Pesewas
-    amount: Annotated[int, Field(strict=True, ge=100)]
+Pesewas = Annotated[int, Field(strict=True, ge=100)]
+Note = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, max_length=140, pattern=r"^[^\x00-\x1f\x7f]*$"
+    ),
+]
+
+
+class Payer(BaseModel):
     channel: Channel
     customer_phone: Annotated[str, Field(max_length=20), AfterValidator(ghana_mobile)]
-    description: Annotated[
-        str,
-        StringConstraints(
-            strip_whitespace=True, max_length=140, pattern=r"^[^\x00-\x1f\x7f]*$"
-        ),
-    ] = ""
+
+
+class PaymentRequest(Payer):
+    amount: Pesewas
+    description: Note = ""
+
+
+class NewAmountRequest(BaseModel):
+    amount: Pesewas
+    note: Note = ""
+
+
+class AmountRequestView(BaseModel):
+    """For the shop"""
+
+    id: uuid.UUID
+    code: str
+    amount: int
+    note: str
+    status: RequestStatus
+    created_at: datetime
+    expires_at: datetime
+
+
+class AmountRequestList(BaseModel):
+    requests: list[AmountRequestView]
+    more: bool
 
 
 def hidden_phone(phone: str) -> str:
@@ -50,11 +83,23 @@ class Shop(BaseModel):
     business_name: str
 
 
+class PublicAmountRequest(BaseModel):
+    """For whoever has the link"""
+
+    code: str
+    shop: Shop
+    amount: int
+    note: str
+    status: RequestStatus
+
+
 class Receipt(BaseModel):
     """What the customer sees. Nothing here may be private to the shop, like the fee."""
 
     id: uuid.UUID
     shop: Shop
+    # The code of the request it pays, to try again after a failure
+    request: str | None
     amount: int
     channel: Channel
     customer_phone: HiddenPhone

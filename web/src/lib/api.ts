@@ -65,9 +65,9 @@ export function postFor<T>(
 }
 
 /** For signed-in pages that stay open longer than the short access cookie lasts */
-export async function getSignedIn<T>(path: string): Promise<T> {
+async function signedIn<T>(ask: () => Promise<T>): Promise<T> {
   try {
-    return await get<T>(path);
+    return await ask();
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 401) throw e;
   }
@@ -81,8 +81,13 @@ export async function getSignedIn<T>(path: string): Promise<T> {
     }
     throw e;
   }
-  return get<T>(path);
+  return ask();
 }
+
+export const getSignedIn = <T>(path: string) => signedIn(() => get<T>(path));
+
+export const postSignedIn = <T>(path: string, data?: object) =>
+  signedIn(() => postFor<T>(path, data));
 
 /** Returns the API's message, which is written for people */
 export async function post(path: string, data?: object): Promise<string> {

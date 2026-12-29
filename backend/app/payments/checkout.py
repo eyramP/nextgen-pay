@@ -12,12 +12,15 @@ from backend.app.core.errors import api_error
 from backend.app.core.rate_limit import visitor_id
 from backend.app.merchants.models import Merchant
 from backend.app.merchants.service import get_by_code, get_merchant
-from backend.app.payments import service, simulator
-from backend.app.payments.models import Payment, PaymentStatus
+from backend.app.payments import requests, service, simulator
+from backend.app.payments.limits import OverLimit
+from backend.app.payments.models import AmountRequest, Payment, PaymentStatus
 from backend.app.payments.routes import IdempotencyKey
 from backend.app.payments.schema import (
+    Payer,
     PaymentRequest,
     PhoneAnswer,
+    PublicAmountRequest,
     Receipt,
     Shop,
 )
@@ -25,10 +28,10 @@ from backend.app.payments.schema import (
 router = APIRouter(tags=["checkout"])
 
 
-async def find_shop(
-    code: Annotated[str, Path(max_length=20, pattern=r"^[0-9a-z]+$")],
-    session: DbSession,
-) -> Merchant:
+Code = Annotated[str, Path(max_length=20, pattern=r"^[0-9a-z]+$")]
+
+
+async def find_shop(code: Code, session: DbSession) -> Merchant:
     merchant = await get_by_code(code, session)
     if merchant is None:
         raise api_error(404, "We can't find this shop", "Check the link or scan again")
@@ -43,8 +46,15 @@ def only_when_simulating() -> None:
 FoundShop = Annotated[Merchant, Depends(find_shop)]
 
 
+def _shop(merchant: Merchant) -> Shop:
+    return Shop(code=merchant.code, business_name=merchant.business_name)
+
+
 async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
     merchant = await get_merchant(payment.merchant_id, session)
+    request = payment.request_id and await session.get(
+        AmountRequest, payment.request_id
+    )
     simulated = payment.provider == simulator.SIMULATOR
     waiting = simulated and payment.status == PaymentStatus.PENDING
     await session.commit()  # frees the connection before the simulator needs one
@@ -62,7 +72,8 @@ async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
                 "completed_at",
             }
         ),
-        shop=Shop(code=merchant.code, business_name=merchant.business_name),
+        shop=_shop(merchant),
+        request=request.code if request else None,
         simulated=simulated,
         simulated_phone=waiting and await simulator.is_waiting_for_phone(payment.id),
     )
@@ -70,7 +81,7 @@ async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:
 
 @router.get("/shops/{code}")
 async def get_shop(shop: FoundShop) -> Shop:
-    return Shop(code=shop.code, business_name=shop.business_name)
+    return _shop(shop)
 
 
 @router.post("/shops/{code}/payments", status_code=status.HTTP_201_CREATED)
@@ -85,12 +96,54 @@ async def pay_shop(
         payment = await service.request_payment(
             shop.id, data, idempotency_key, None, session, visitor_id(request)
         )
-    except service.OverLimit:
+    except OverLimit:
         # The shop's limits are its own business
         raise api_error(
             422,
             "This shop can't take that amount right now",
             "Try a smaller amount or ask the shop",
+        )
+    return await _receipt(payment, session)
+
+
+@router.get("/requests/{code}")
+async def get_request(code: Code, session: DbSession) -> PublicAmountRequest:
+    asked, asked_status = await requests.get_by_code(code, session)
+    shop = await get_merchant(asked.merchant_id, session)
+    return PublicAmountRequest(
+        code=asked.code,
+        shop=_shop(shop),
+        amount=asked.amount,
+        note=asked.note,
+        status=asked_status,
+    )
+
+
+@router.post("/requests/{code}/payments", status_code=status.HTTP_201_CREATED)
+async def pay_request(
+    payer: Payer,
+    code: Code,
+    request: Request,
+    session: DbSession,
+    idempotency_key: IdempotencyKey,
+) -> Receipt:
+    asked, _ = await requests.get_by_code(code, session)
+    try:
+        payment = await service.request_payment(
+            asked.merchant_id,
+            # The amount is the shop's, whatever the customer sends
+            PaymentRequest(
+                **payer.model_dump(), amount=asked.amount, description=asked.note
+            ),
+            idempotency_key,
+            None,
+            session,
+            visitor_id(request),
+            asked.id,
+        )
+    except OverLimit:
+        raise api_error(
+            422, "This shop can't take this payment right now", "Please ask the shop"
         )
     return await _receipt(payment, session)
 

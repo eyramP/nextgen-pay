@@ -85,6 +85,7 @@ async def test_the_receipt_keeps_the_shops_business_private(code):
     assert set(body) == {
         "id",
         "shop",
+        "request",
         "amount",
         "channel",
         "customer_phone",

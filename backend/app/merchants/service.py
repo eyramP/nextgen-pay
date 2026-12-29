@@ -19,8 +19,8 @@ CODE_LETTERS = "23456789abcdefghjkmnpqrstuvwxyz"
 CODE_LENGTH = 8
 
 
-def new_code() -> str:
-    return "".join(secrets.choice(CODE_LETTERS) for _ in range(CODE_LENGTH))
+def random_code(length: int) -> str:
+    return "".join(secrets.choice(CODE_LETTERS) for _ in range(length))
 
 
 def new_merchant(
@@ -28,7 +28,7 @@ def new_merchant(
 ) -> Merchant:
     """Everyone starts with the lower limits until their business is checked"""
     return Merchant(
-        code=new_code(),
+        code=random_code(CODE_LENGTH),
         business_name=business_name,
         kind=kind,
         fee_bps=FEE_BPS,

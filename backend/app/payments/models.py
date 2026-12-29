@@ -28,6 +28,43 @@ class FailureReason(str, Enum):
     NOT_SENT = "not_sent"  # the provider never got it
 
 
+class RequestStatus(str, Enum):
+    WAITING = "waiting"
+    PAID = "paid"
+    EXPIRED = "expired"
+    CANCELLED = "cancelled"
+
+
+class AmountRequest(SQLModel, table=True):
+    """A shop asks for an exact amount, once. See requests.py for its status."""
+
+    __table_args__ = (
+        CheckConstraint("amount > 0", name="amountrequest_amount"),
+        Index(
+            "ix_amountrequest_merchant_id_created_at", "merchant_id", "created_at", "id"
+        ),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    merchant_id: uuid.UUID = Field(foreign_key="merchant.id")
+    created_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    # In the link and QR code
+    code: str = Field(max_length=12, unique=True)
+    amount: int = Field(sa_type=BigInteger)  # pesewas
+    note: str = Field(max_length=140)
+    created_at: datetime = Field(
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
+    )
+    expires_at: datetime = Field(
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
+    )
+    cancelled_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
+
+
 class Payment(SQLModel, table=True):
     __table_args__ = (
         UniqueConstraint("merchant_id", "idempotency_key"),
@@ -45,6 +82,18 @@ class Payment(SQLModel, table=True):
             "next_check_at",
             postgresql_where=text("status = 'PENDING'"),
         ),
+        Index(
+            "ix_payment_request_id",
+            "request_id",
+            postgresql_where=text("request_id is not null"),
+        ),
+        # Not for paid ones too: money that did arrive twice must still be saved
+        Index(
+            "payment_one_attempt_at_a_time",
+            "request_id",
+            unique=True,
+            postgresql_where=text("status = 'PENDING'"),
+        ),
     )
 
     # The provider gets this as our reference, so it can never charge twice for it
@@ -53,6 +102,8 @@ class Payment(SQLModel, table=True):
     requested_by: uuid.UUID | None = Field(
         default=None, foreign_key="user.id", ondelete="SET NULL"
     )
+    # When it pays a request for an exact amount
+    request_id: uuid.UUID | None = Field(default=None, foreign_key="amountrequest.id")
     # Which address a customer paid from, scrambled. Empty when the shop asked
     visitor: str | None = Field(default=None, max_length=64)
     idempotency_key: str = Field(max_length=100)

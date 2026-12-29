@@ -10,11 +10,16 @@ from backend.app.ledger.service import merchant_balance
 from backend.app.merchants.deps import require_permission
 from backend.app.merchants.models import MerchantMember
 from backend.app.merchants.permissions import Permission
-from backend.app.payments import service
+from backend.app.payments import requests, service
+from backend.app.payments.limits import OverLimit
+from backend.app.payments.models import AmountRequest, RequestStatus
 from backend.app.payments.periods import Period
 from backend.app.payments.schema import (
+    AmountRequestList,
+    AmountRequestView,
     Balance,
     Home,
+    NewAmountRequest,
     PaymentPage,
     PaymentRequest,
     PaymentView,
@@ -48,7 +53,7 @@ async def request_payment(
         payment = await service.request_payment(
             member.merchant_id, data, idempotency_key, member.user_id, session
         )
-    except service.OverLimit as e:
+    except OverLimit as e:
         raise api_error(422, e.message, e.action)
     return PaymentView.model_validate(payment, from_attributes=True)
 
@@ -59,9 +64,7 @@ async def get_home(
     session: DbSession,
     period: Period = Period.TODAY,
     # Instead of the period
-    day: Annotated[
-        date | None, Query(ge=date(2020, 1, 1), le=date(2100, 1, 1))
-    ] = None,
+    day: Annotated[date | None, Query(ge=date(2020, 1, 1), le=date(2100, 1, 1))] = None,
 ) -> Home:
     return Home.model_validate(
         await service.home(member.merchant_id, period, day, session),
@@ -80,7 +83,9 @@ async def list_payments(
         member.merchant_id, limit, before, session
     )
     return PaymentPage(
-        payments=[PaymentView.model_validate(p, from_attributes=True) for p in payments],
+        payments=[
+            PaymentView.model_validate(p, from_attributes=True) for p in payments
+        ],
         next=next,
     )
 
@@ -91,6 +96,42 @@ async def get_payment(
 ) -> PaymentView:
     payment = await service.get_payment(member.merchant_id, payment_id, session)
     return PaymentView.model_validate(payment, from_attributes=True)
+
+
+def _request_view(request: AmountRequest, status: RequestStatus) -> AmountRequestView:
+    return AmountRequestView(**request.model_dump(), status=status)
+
+
+@router.post("/requests", status_code=status.HTTP_201_CREATED)
+async def create_request(
+    data: NewAmountRequest, member: CanRequest, session: DbSession
+) -> AmountRequestView:
+    try:
+        made = await requests.create(
+            member.merchant_id, data.amount, data.note, member.user_id, session
+        )
+    except OverLimit as e:
+        raise api_error(422, e.message, e.action)
+    return _request_view(*made)
+
+
+@router.get("/requests")
+async def list_requests(
+    member: CanView,
+    session: DbSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> AmountRequestList:
+    found, more = await requests.latest(member.merchant_id, limit, session)
+    return AmountRequestList(requests=[_request_view(*r) for r in found], more=more)
+
+
+@router.post("/requests/{request_id}/cancel")
+async def cancel_request(
+    request_id: uuid.UUID, member: CanRequest, session: DbSession
+) -> AmountRequestView:
+    return _request_view(
+        *await requests.cancel(member.merchant_id, request_id, session)
+    )
 
 
 @router.get("/balance")

@@ -127,7 +127,11 @@ export function LiveReceipt({ first }: { first: Receipt }) {
 
       {status === "failed" && (
         <Link
-          href={`/pay/${receipt.shop.code}`}
+          href={
+            receipt.request
+              ? `/request/${receipt.request}`
+              : `/pay/${receipt.shop.code}`
+          }
           className={buttonVariants({ className: "h-11" })}
         >
           Try again

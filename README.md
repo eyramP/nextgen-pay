@@ -28,7 +28,8 @@ git tag `bank-final`; it uses a separate database.
 ## Trying payments
 
 Every payment is simulated. Sign in, open **Get paid** and pay from the
-shop's link as a customer would. The end of the phone number decides what happens:
+shop's link as a customer would. **Ask for an exact amount** there makes a code that
+works once, for 24 hours. The end of the phone number decides what happens:
 
 | Number ends in | What happens |
 |---|---|
