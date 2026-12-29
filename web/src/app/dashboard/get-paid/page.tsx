@@ -27,7 +27,12 @@ async function ShopCodes() {
         Get paid
       </h1>
       {shops.map((shop) => (
-        <ShopCode key={shop.code} code={shop.code} name={shop.business_name} />
+        <ShopCode
+          key={shop.code}
+          code={shop.code}
+          name={shop.business_name}
+          siteUrl={process.env.SITE_URL}
+        />
       ))}
       {!shops.length && (
         <p className="mt-2 max-w-prose">

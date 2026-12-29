@@ -27,8 +27,8 @@ git tag `bank-final`; it uses a separate database.
 
 ## Trying payments
 
-Every payment is simulated. Sign in, choose **Open your payment page** and pay as
-a customer would. The end of the phone number decides what happens:
+Every payment is simulated. Sign in, open **Get paid** and pay from the
+shop's link as a customer would. The end of the phone number decides what happens:
 
 | Number ends in | What happens |
 |---|---|
@@ -41,7 +41,31 @@ a customer would. The end of the phone number decides what happens:
 | `0006` | The request never reaches the network, fails after about a minute |
 | anything else | Waits for Approve or Decline on the simulated phone, for two minutes |
 
+## Trying it on a phone
+
+1. Connect the phone and this computer to the same Wi-Fi.
+2. `make phone`. It shows the address to open on the phone.
+3. On this computer, open **Get paid** and scan the code with the phone.
+
+Only the web app is opened, and it passes on what the app asks the API under `/api/v1`. The API's own
+port, the database, inbox and other tools stay closed. Anyone on the Wi-Fi can open the app, so use
+one you trust. `make down` closes it again, and so does
+`make build`.
+
+Emails still arrive at http://localhost:8025 on this computer, and their links only work here. To
+sign in on the phone, type the code from the email there.
+
+If the phone can't open it:
+
+- Allow incoming connections for Docker in the computer's firewall settings.
+- Guest Wi-Fi often keeps devices apart. Use another network or the phone's hotspot.
+- The address changes with the Wi-Fi. Run `make phone` again, or give it the right one:
+  `make phone ip=192.168.1.20`
+
 ## Putting it online
+
+Set `SITE_URL` for the web app to the public address, such as `https://pay.example.com`. The QR codes
+use it, whatever address the owner opened.
 
 A web server must sit in front. It has to send `/api/v1` straight to the API and set
 `X-Forwarded-For` itself, and `FORWARDED_ALLOW_IPS` must hold its address. Next.js trusts any address

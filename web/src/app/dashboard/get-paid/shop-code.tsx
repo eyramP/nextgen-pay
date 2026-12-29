@@ -12,13 +12,22 @@ import { useInBrowser } from "@/lib/use-in-browser";
 const THIS_COMPUTER = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 
 /** One shop's code and link. Each prints on its own sheet. */
-export function ShopCode({ code, name }: { code: string; name: string }) {
+export function ShopCode({
+  code,
+  name,
+  siteUrl,
+}: {
+  code: string;
+  name: string;
+  /** Where customers reach us, when that isn't the address the owner opened */
+  siteUrl?: string;
+}) {
   const inBrowser = useInBrowser();
   const [message, setMessage] = useState("");
 
-  // The address this page was opened on, so it also works for a phone on the Wi-Fi
-  const link = inBrowser ? `${window.location.origin}/pay/${code}` : "";
-  const onlyHere = inBrowser && THIS_COMPUTER.test(window.location.hostname);
+  const site = siteUrl ?? (inBrowser ? window.location.origin : "");
+  const link = site && new URL(`/pay/${code}`, site).href;
+  const onlyHere = link && THIS_COMPUTER.test(new URL(link).hostname);
   const canShare = inBrowser && "share" in navigator;
 
   async function copy() {
@@ -79,8 +88,8 @@ export function ShopCode({ code, name }: { code: string; name: string }) {
       </a>
       {onlyHere && (
         <p className="text-sm">
-          Phones can&apos;t open this code yet, because the app is only running
-          on this computer.
+          Phones can&apos;t open this code yet, because the app is only open on
+          this computer. Run make phone to open it.
         </p>
       )}
       {/* Above the buttons, or the menu can cover it on a phone */}

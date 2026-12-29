@@ -1,0 +1,7 @@
+# Added by make phone: also opens the web app, and nothing else, to the Wi-Fi
+services:
+  web:
+    ports:
+      - "${PHONE_IP:?Use make phone}:3000:3000"
+    environment:
+      SITE_URL: http://${PHONE_IP}:3000

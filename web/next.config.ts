@@ -10,6 +10,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // For make phone. The development server only answers localhost otherwise
+  allowedDevOrigins: process.env.SITE_URL
+    ? [new URL(process.env.SITE_URL).hostname]
+    : [],
   partialPrefetching: true,
   poweredByHeader: false,
   turbopack: {

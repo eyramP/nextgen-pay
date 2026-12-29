@@ -4,9 +4,9 @@
 
 **Blocked by:** 04 Show and print the shop's QR code
 
-**Status:** approved
+**Status:** built, to try on a real phone
 
-- [ ] A phone on the same Wi-Fi can scan the code, pay and see the receipt
-- [ ] The API, database, inbox and other tools stay closed to the network
-- [ ] Nothing is open unless the command is run, and `make down` closes it
-- [ ] The README explains it
+- [ ] A phone on the same Wi-Fi can scan the code, pay and see the receipt (works in Chrome acting as a phone; still to try on a real one)
+- [x] The API, database, inbox and other tools stay closed to the network
+- [x] Nothing is open unless the command is run, and `make down` closes it
+- [x] The README explains it

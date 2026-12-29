@@ -1,12 +1,16 @@
 COMPOSE = docker compose -f local.yml
 
-.PHONY: build down logs test lint migrations migrate db ledger staff
+.PHONY: build phone down logs test lint migrations migrate db ledger staff
 
 # Start everything: http://localhost:3000, emails at http://localhost:8025
 # The web container goes first, or it would keep its old packages
 build:
 	$(COMPOSE) rm --stop --force --volumes web
 	$(COMPOSE) up --build -d --remove-orphans
+
+# Try it on a phone on the same Wi-Fi. If it finds the wrong address: make phone ip=192.168.1.20
+phone:
+	./phone.sh $(ip)
 
 down:
 	$(COMPOSE) down
