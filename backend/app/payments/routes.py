@@ -47,6 +47,7 @@ CanViewBalance = Annotated[
     MerchantMember, Depends(require_permission(Permission.VIEW_BALANCE))
 ]
 CanRefund = Annotated[MerchantMember, Depends(require_permission(Permission.REFUND))]
+ADay = Annotated[date | None, Query(ge=date(2020, 1, 1), le=date(2100, 1, 1))]
 # The same value again returns the first payment or refund, so a retry never moves money twice
 IdempotencyKey = Annotated[
     str, Header(min_length=8, max_length=100, pattern=r"^[\x21-\x7e]+$")
@@ -75,11 +76,13 @@ async def get_home(
     session: DbSession,
     period: Period = Period.TODAY,
     # Instead of the period
-    day: Annotated[date | None, Query(ge=date(2020, 1, 1), le=date(2100, 1, 1))] = None,
+    day: ADay = None,
+    # For the calendar, any day in it. Or else the month of the day, or this month
+    month: ADay = None,
 ) -> Home:
     return Home.model_validate(
         {
-            **await service.home(member.merchant_id, period, day, session),
+            **await service.home(member.merchant_id, period, day, month, session),
             **await refunds.on_home(
                 member.merchant_id,
                 period,

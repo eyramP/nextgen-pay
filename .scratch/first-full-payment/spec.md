@@ -33,7 +33,8 @@ dashboard.
 13. I see new payments within about five seconds without refreshing, briefly highlighted.
 14. I can turn on a sound for new payments. It is off to begin with.
 15. I filter by today, last 7, 30 or 90 days, or last 12 months, and see the total and the payments.
-16. Below that I see a small calendar of the month's sales. Tapping a day shows that day.
+16. Below that I see a small calendar of the month's sales. Tapping a day shows that day. Arrows go to
+    earlier months, back to the first sale.
 17. As a new shop with no payments, I see how to get my first one instead of empty boxes.
 18. I can page through all payments and open one to see its details.
 19. As a cashier I can use shop codes and requests and see payments, but not the balance.

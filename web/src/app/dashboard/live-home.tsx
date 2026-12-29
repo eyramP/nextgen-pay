@@ -62,6 +62,8 @@ export function LiveHome({
 }) {
   const router = useRouter();
   const [view, setView] = useState(viewOf(first));
+  // The month in the calendar, once someone went to another one
+  const [month, setMonth] = useState<string>();
   const [home, setHome] = useState(first);
   const [justPaid, setJustPaid] = useState<string[]>([]);
   const [news, setNews] = useState("");
@@ -71,11 +73,11 @@ export function LiveHome({
   const requests = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  async function load(view: View) {
+  async function load(view: View, month?: string) {
     const request = ++requests.current;
     try {
       const next = await getSignedIn<Home>(
-        homePath(merchant.merchant_id, view),
+        homePath(merchant.merchant_id, view, month),
       );
       if (request !== requests.current) return;
       announce(shown.current, next);
@@ -108,10 +110,11 @@ export function LiveHome({
     if (paid.length) setJustPaid(paid);
   }
 
-  usePolling(() => load(view), CHECK_EVERY_MS);
+  usePolling(() => load(view, month), CHECK_EVERY_MS);
 
   function choose(view: View) {
     setView(view);
+    setMonth(undefined);
     setError("");
     setJustPaid([]); // or old ones light up again when their list returns
     void load(view);
@@ -123,7 +126,14 @@ export function LiveHome({
     heading.current?.focus();
   }
 
+  function chooseMonth(month: string) {
+    setMonth(month);
+    setError("");
+    void load(view, month);
+  }
+
   const loaded = viewOf(home) === view;
+  const monthLoaded = !month || home.month === month;
   const isNew = !home.newest_paid && !home.payments.length;
 
   const problem = error && (
@@ -132,7 +142,7 @@ export function LiveHome({
       <Button
         variant="outline"
         className="h-11 px-4"
-        onClick={() => load(view)}
+        onClick={() => load(view, month)}
       >
         Try again
       </Button>
@@ -215,7 +225,7 @@ export function LiveHome({
                 tabIndex={-1}
                 className="scroll-mt-5 font-medium outline-none"
               >
-                {viewName(view)}
+                {viewName(view, home.today)}
               </h2>
               {loaded ? (
                 <>
@@ -241,7 +251,7 @@ export function LiveHome({
             {canTakePayments && <GetPaidLink>Take a payment</GetPaidLink>}
           </div>
 
-          {problem}
+          {monthLoaded && problem}
           {loaded && (
             <div>
               <h2 className="mb-2 text-xl font-bold">Latest payments</h2>
@@ -270,8 +280,16 @@ export function LiveHome({
             </div>
           )}
           {home.newest_paid && (
-            <SalesCalendar home={home} chosen={view} onChoose={chooseDay} />
+            <SalesCalendar
+              home={home}
+              chosen={view}
+              onChoose={chooseDay}
+              month={month ?? home.month}
+              onChooseMonth={chooseMonth}
+            />
           )}
+          {/* Next to the arrows that were pressed */}
+          {!monthLoaded && problem}
         </>
       )}
     </section>

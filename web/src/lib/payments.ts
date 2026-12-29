@@ -1,6 +1,6 @@
 import type { Receipt } from "./checkout";
 import type { FailedRefund } from "./refunds";
-import { weekdayAndDate } from "./time";
+import { weekdayAndDate, weekdayAndFullDate } from "./time";
 
 export type Payment = Pick<
   Receipt,
@@ -92,6 +92,8 @@ export type Home = {
   failed_refunds: FailedRefund[];
   payments: Payment[];
   newest_paid: Payment | null;
+  /** The calendar has nothing before this day */
+  first_paid_on: string | null;
   today: string;
   /** The first day of the month in the calendar */
   month: string;
@@ -103,8 +105,13 @@ const isPeriod = (view: View): view is Period => view in PERIODS;
 
 export const viewOf = (home: Home): View => home.period ?? home.day ?? "";
 
-export const viewName = (view: View) =>
-  isPeriod(view) ? PERIODS[view] : weekdayAndDate(view);
+/** A day from another year is shown with its year */
+export function viewName(view: View, today: string): string {
+  if (isPeriod(view)) return PERIODS[view];
+  const thisYear = view.slice(0, 4) === today.slice(0, 4);
+  return thisYear ? weekdayAndDate(view) : weekdayAndFullDate(view);
+}
 
-export const homePath = (merchantId: string, view: View) =>
-  `/merchants/${merchantId}/home?${isPeriod(view) ? "period" : "day"}=${view}`;
+/** Without a month, the calendar shows the month of the day, or this month */
+export const homePath = (merchantId: string, view: View, month?: string) =>
+  `/merchants/${merchantId}/home?${isPeriod(view) ? "period" : "day"}=${view}${month ? `&month=${month}` : ""}`;

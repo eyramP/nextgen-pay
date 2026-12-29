@@ -223,6 +223,8 @@ class Home(BaseModel):
     payments: list[PaymentView]
     # From any period, so the page can tell when a new one arrives
     newest_paid: PaymentView | None
+    # The calendar has nothing before this day
+    first_paid_on: date | None
     today: date
     # The first day of the month in the calendar, and its days with sales
     month: date

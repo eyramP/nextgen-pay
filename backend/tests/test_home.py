@@ -64,6 +64,7 @@ async def test_a_new_shop(ama, shop):
         "count": 0,
         "payments": [],
         "newest_paid": None,
+        "first_paid_on": None,
         "refunded": 0,
         "refund_count": 0,
         "failed_refunds": [],
@@ -200,6 +201,41 @@ async def test_the_days_of_the_month(ama, shop, db):
     )
 
 
+async def test_looking_back_through_the_months(ama, shop, db):
+    """The calendar moves, and what else is on the page stays"""
+    midnight = utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
+    last_day = midnight.replace(day=1) - timedelta(days=1)
+    first_day = last_day.replace(day=1)
+    await pay_on(ama, shop, db, 10_00, midnight)
+    await pay_on(ama, shop, db, 20_00, last_day + timedelta(hours=23))
+    await pay_on(ama, shop, db, 30_00, first_day)
+    older = first_day - timedelta(microseconds=1)
+    await pay_on(ama, shop, db, 40_00, older)
+    failed = (await pay(ama, shop, 5_00, phone="0244120001")).json()["id"]
+    await later(db, 10)
+    await db.exec(
+        update(Payment)
+        .where(Payment.id == uuid.UUID(failed))
+        .values(completed_at=older - timedelta(days=90))
+    )
+    await db.commit()
+
+    # Any day of the month will do
+    body = await home(ama, shop, month=last_day.date())
+    assert body["month"] == str(first_day.date())
+    assert body["days"] == [
+        {"day": str(first_day.date()), "total": 30_00},
+        {"day": str(last_day.date()), "total": 20_00},
+    ]
+    assert (body["period"], body["total"], body["count"]) == ("today", 10_00, 1)
+    # So the page knows where to stop. Failed ones don't count
+    assert body["first_paid_on"] == str(older.date())
+
+    body = await home(ama, shop, day=midnight.date(), month=older.date())
+    assert (body["day"], body["total"]) == (str(midnight.date()), 10_00)
+    assert body["days"] == [{"day": str(older.date()), "total": 40_00}]
+
+
 async def test_one_day(ama, shop, db):
     first = utc_now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     id = await pay_on(ama, shop, db, 10_00, first)
@@ -220,8 +256,9 @@ async def test_one_day(ama, shop, db):
 
 @pytest.mark.parametrize("day", ["yesterday", "2026-02-30", "0001-01-01", "9999-12-31"])
 async def test_a_day_that_makes_no_sense(ama, shop, day):
-    r = await ama.get(f"{shop}/home", params={"day": day})
-    assert r.status_code == 422
+    for name in ("day", "month"):
+        r = await ama.get(f"{shop}/home", params={name: day})
+        assert r.status_code == 422
 
 
 async def ids(who, shop, **params) -> list[str]:

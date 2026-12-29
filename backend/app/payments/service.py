@@ -344,7 +344,11 @@ async def get_public_payment(payment_id: uuid.UUID, session: AsyncSession) -> Pa
 
 
 async def home(
-    merchant_id: uuid.UUID, period: Period, day: date | None, session: AsyncSession
+    merchant_id: uuid.UUID,
+    period: Period,
+    day: date | None,
+    month: date | None,
+    session: AsyncSession,
 ) -> dict:
     """Everything on the shop's first page, for a period or for one day.
 
@@ -352,7 +356,7 @@ async def home(
     """
     now = utc_now()
     start, end = view_range(period, day, now)
-    month, next_month = month_range(day or now.date())
+    month_start, month_end = month_range(month or day or now.date())
     mine = Payment.merchant_id == merchant_id
     paid = Payment.status == PaymentStatus.PAID
     in_period = and_(mine, MOMENT >= start, MOMENT < end)
@@ -372,9 +376,12 @@ async def home(
         select(Payment).where(mine, paid).order_by(*latest_first).limit(1)
     )
     paid_on = cast(func.timezone("UTC", MOMENT), Date)
+    first_paid_on = await session.exec(
+        select(paid_on).where(mine, paid).order_by(MOMENT).limit(1)
+    )
     days = await session.exec(
         select(paid_on, func.sum(Payment.amount))
-        .where(mine, paid, MOMENT >= month, MOMENT < next_month)
+        .where(mine, paid, MOMENT >= month_start, MOMENT < month_end)
         .group_by(paid_on)
         .order_by(paid_on)
     )
@@ -385,8 +392,9 @@ async def home(
         "count": count,
         "payments": payments.all(),
         "newest_paid": newest.first(),
+        "first_paid_on": first_paid_on.first(),
         "today": now.date(),
-        "month": month.date(),
+        "month": month_start.date(),
         "days": [{"day": paid_day, "total": sales} for paid_day, sales in days],
     }
 
