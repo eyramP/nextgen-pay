@@ -1,3 +1,4 @@
+import secrets
 import uuid
 
 from sqlmodel import col, select
@@ -13,13 +14,34 @@ LIMITS = {
 }
 
 
+# Without 0, 1, i, l and o, which are easy to mix up when read from a poster
+CODE_LETTERS = "23456789abcdefghjkmnpqrstuvwxyz"
+CODE_LENGTH = 8
+
+
+def new_code() -> str:
+    return "".join(secrets.choice(CODE_LETTERS) for _ in range(CODE_LENGTH))
+
+
 def new_merchant(
     business_name: str, kind: MerchantKind = MerchantKind.INDIVIDUAL
 ) -> Merchant:
     """Everyone starts with the lower limits until their business is checked"""
     return Merchant(
-        business_name=business_name, kind=kind, fee_bps=FEE_BPS, **LIMITS[kind]
+        code=new_code(),
+        business_name=business_name,
+        kind=kind,
+        fee_bps=FEE_BPS,
+        **LIMITS[kind],
     )
+
+
+async def get_by_code(code: str, session: AsyncSession) -> Merchant | None:
+    return (await session.exec(select(Merchant).where(Merchant.code == code))).first()
+
+
+async def get_merchant(merchant_id: uuid.UUID, session: AsyncSession) -> Merchant:
+    return (await session.exec(select(Merchant).where(Merchant.id == merchant_id))).one()
 
 
 async def lock_merchant(merchant_id: uuid.UUID, session: AsyncSession) -> Merchant:
@@ -35,14 +57,16 @@ async def lock_merchant(merchant_id: uuid.UUID, session: AsyncSession) -> Mercha
 
 async def list_memberships(user_id: uuid.UUID, session: AsyncSession) -> list[dict]:
     rows = await session.exec(
-        select(Merchant.id, Merchant.business_name, MerchantMember.role)
+        select(
+            Merchant.id, Merchant.code, Merchant.business_name, MerchantMember.role
+        )
         .join(MerchantMember, col(MerchantMember.merchant_id) == col(Merchant.id))
         .where(MerchantMember.user_id == user_id)
         .order_by(col(Merchant.business_name))
     )
     return [
-        {"merchant_id": id, "business_name": name, "role": role}
-        for id, name, role in rows
+        {"merchant_id": id, "code": code, "business_name": name, "role": role}
+        for id, code, name, role in rows
     ]
 
 

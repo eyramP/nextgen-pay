@@ -12,6 +12,7 @@ LOCAL_DEFAULTS = {
     "AUTH_ATTEMPTS_PER_IP": 300,
     # So one test number can be used again and again
     "PROMPTS_PER_PHONE": 100,
+    "CHECKOUTS_PER_VISITOR": 300,
 }
 
 
@@ -76,6 +77,9 @@ class Settings(BaseSettings):
     # Payment prompts one phone number can get, from all merchants together
     PROMPTS_PER_PHONE: int = 5
     PROMPT_WINDOW_MINUTES: int = 10
+    # Payments one address can start at one shop
+    CHECKOUTS_PER_VISITOR: int = 20
+    CHECKOUT_WINDOW_MINUTES: int = 10
     # How long a link to a private document works
     PRIVATE_IMAGE_LINK_MINUTES: int = 5
 

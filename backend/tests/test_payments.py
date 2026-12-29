@@ -33,7 +33,7 @@ async def shop(ama) -> str:
     return f"/api/v1/merchants/{merchants[0]['merchant_id']}"
 
 
-async def pay(who, shop, amount=100_00, phone="024 412 3456", key=None, **more):
+async def pay(who, shop, amount=100_00, phone="024 412 0000", key=None, **more):
     return await who.post(
         f"{shop}/payments",
         json={"amount": amount, "channel": "mtn", "customer_phone": phone, **more},
@@ -85,7 +85,7 @@ async def test_a_payment_from_request_to_balance(ama, shop, db):
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["status"] == "pending" and body["simulated"] is True
-    assert body["customer_phone"] == "233244123456" and body["fee"] == 14_43
+    assert body["customer_phone"] == "233244120000" and body["fee"] == 14_43
     assert await balance(ama, shop) == 0
 
     assert await later(db) == 1  # checked, but the customer has not answered yet
@@ -173,7 +173,7 @@ async def test_one_phone_gets_only_so_many_prompts(ama, outbox, shop, monkeypatc
     assert (await pay(ama, shop, key="first-key")).status_code == 201
     # A repeat sends no prompt, so it does not count
     assert (await pay(ama, shop, key="first-key")).status_code == 201
-    assert (await pay(ama, shop, phone="+233 24 412 3456")).status_code == 201
+    assert (await pay(ama, shop, phone="+233 24 412 0000")).status_code == 201
     assert (await pay(ama, shop)).status_code == 429
     assert (await pay(ama, shop, phone="0201234567")).status_code == 201
     # Another merchant cannot get around it

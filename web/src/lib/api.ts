@@ -2,6 +2,7 @@
 export class ApiError extends Error {}
 
 const FALLBACK = "Something went wrong. Please try again.";
+const UNREACHABLE = "We can't reach the server. Check your connection.";
 
 function errorText(body: unknown): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
@@ -19,18 +20,44 @@ function errorText(body: unknown): string {
   return action ? `${message}. ${action}.` : `${message}.`;
 }
 
-export async function post(path: string, data?: object): Promise<string> {
+// Longer than the API waits for a provider
+const TIMEOUT_MS = 20_000;
+
+async function send<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data ?? {}),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      ...init,
     });
   } catch {
-    throw new ApiError("We can't reach the server. Check your connection.");
+    throw new ApiError(UNREACHABLE);
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new ApiError(errorText(body));
-  return body?.message ?? "";
+  // The connection dropped before the whole reply arrived
+  if (body === null) throw new ApiError(UNREACHABLE);
+  return body;
+}
+
+export function get<T>(path: string): Promise<T> {
+  return send<T>(path, { cache: "no-store" });
+}
+
+export function postFor<T>(
+  path: string,
+  data?: object,
+  headers?: Record<string, string>,
+): Promise<T> {
+  return send<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(data ?? {}),
+  });
+}
+
+/** Returns the API's message, which is written for people */
+export async function post(path: string, data?: object): Promise<string> {
+  const { message } = await postFor<{ message?: string }>(path, data);
+  return message ?? "";
 }

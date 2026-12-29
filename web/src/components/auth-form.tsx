@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, type ComponentProps, type ReactNode } from "react";
+import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ export function PageTitle({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
+      <h1 className="text-3xl font-extrabold tracking-tight wrap-anywhere">{title}</h1>
       {children && <p className="text-muted-foreground">{children}</p>}
     </div>
   );
@@ -61,17 +61,23 @@ export function Field({
 /** Sends its fields to onSend, and shows any error the API explains. */
 export function AuthForm({
   submit,
+  variant,
   onSend,
   children,
 }: {
   submit: string;
+  variant?: ComponentProps<typeof Button>["variant"];
   onSend: (fields: Record<string, string>) => Promise<void>;
   children?: ReactNode;
 }) {
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  // The button is only disabled at the next render, too late for a quick second tap
+  const busy = useRef(false);
 
   async function send(form: HTMLFormElement) {
+    if (busy.current) return;
+    busy.current = true;
     setError("");
     setSending(true);
     try {
@@ -82,6 +88,7 @@ export function AuthForm({
       if (!(e instanceof ApiError)) throw e;
       setError(e.message);
     } finally {
+      busy.current = false;
       setSending(false);
     }
   }
@@ -102,7 +109,12 @@ export function AuthForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <Button type="submit" disabled={sending} className="h-11">
+      <Button
+        type="submit"
+        variant={variant}
+        disabled={sending}
+        className="h-11"
+      >
         {sending ? "Please wait…" : submit}
       </Button>
     </form>

@@ -14,6 +14,7 @@ export type Me = {
   staff_role: "support" | "compliance" | "finance" | "admin" | null;
   merchants: {
     merchant_id: string;
+    code: string;
     business_name: string;
     role: "owner" | "admin" | "developer" | "cashier";
   }[];

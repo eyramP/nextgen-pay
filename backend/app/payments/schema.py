@@ -33,6 +33,40 @@ class PaymentRequest(BaseModel):
     ] = ""
 
 
+def hidden_phone(phone: str) -> str:
+    """233244123456 becomes 024 ••• 3456"""
+    return f"0{phone[3:5]} ••• {phone[-4:]}"
+
+
+class Shop(BaseModel):
+    """All that strangers may know about a merchant"""
+
+    code: str
+    business_name: str
+
+
+class Receipt(BaseModel):
+    """What the customer sees. Nothing here may be private to the shop, like the fee."""
+
+    id: uuid.UUID
+    shop: Shop
+    amount: int
+    channel: Channel
+    customer_phone: str
+    description: str
+    status: PaymentStatus
+    failure_reason: FailureReason | None
+    created_at: datetime
+    completed_at: datetime | None
+    simulated: bool
+    # Show the simulated phone, with Approve and Decline
+    simulated_phone: bool
+
+
+class PhoneAnswer(BaseModel):
+    approve: bool
+
+
 class PaymentView(BaseModel):
     id: uuid.UUID
     amount: int

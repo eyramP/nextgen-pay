@@ -61,6 +61,8 @@ class Message(BaseModel):
 
 class Membership(BaseModel):
     merchant_id: uuid.UUID
+    # In the shop's payment link
+    code: str
     business_name: str
     role: MerchantRole
 

@@ -47,6 +47,8 @@ class Payment(SQLModel, table=True):
     requested_by: uuid.UUID | None = Field(
         default=None, foreign_key="user.id", ondelete="SET NULL"
     )
+    # Which address a customer paid from, scrambled. Empty when the shop asked
+    visitor: str | None = Field(default=None, max_length=64)
     idempotency_key: str = Field(max_length=100)
 
     # Pesewas. The fee is fixed when the payment starts

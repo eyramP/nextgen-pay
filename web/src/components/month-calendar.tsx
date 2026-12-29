@@ -1,37 +1,9 @@
 import { cn } from "cn";
 
-/* How full a day is, from nothing to a great day */
-const LEVELS = [
-  "border-border bg-background",
-  "border-teal-600 bg-teal-200 dark:border-teal-500 dark:bg-teal-600",
-  "border-teal-600 bg-teal-400 dark:border-teal-400",
-  "border-teal-600 bg-teal-600 dark:border-teal-100 dark:bg-teal-100",
-];
-
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** Rows of filled days, as on a susu collector's card. Decoration only. */
-export function SusuPattern({
-  levels,
-  className,
-}: {
-  levels: string;
-  className?: string;
-}) {
-  return (
-    <div aria-hidden="true" className={cn("grid grid-cols-7 gap-1.5", className)}>
-      {[...levels].map((level, i) => (
-        <div
-          key={i}
-          className={cn("rounded-sm border-[1.5px]", LEVELS[Number(level)])}
-        />
-      ))}
-    </div>
-  );
-}
-
 /** This month, one box for each day. Ghana keeps UTC all year. */
-export function MonthCard({ today }: { today: Date }) {
+export function MonthCalendar({ today }: { today: Date }) {
   const year = today.getUTCFullYear();
   const month = today.getUTCMonth();
   const date = today.getUTCDate();
@@ -62,7 +34,7 @@ export function MonthCard({ today }: { today: Date }) {
               style={day === 1 ? { gridColumnStart: blanks + 1 } : undefined}
               className={cn(
                 "flex h-10 items-center justify-center rounded-sm border-[1.5px] text-sm font-semibold text-muted-foreground sm:h-14 sm:items-start sm:justify-start sm:px-2 sm:py-1",
-                day > date ? "border-dashed border-border" : LEVELS[0],
+                day > date ? "border-dashed border-border" : "border-border bg-background",
                 day === date &&
                   "outline-3 outline-offset-2 outline-foreground",
               )}

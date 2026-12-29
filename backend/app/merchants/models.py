@@ -32,6 +32,8 @@ class Merchant(SQLModel, table=True):
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    # In the shop's payment link and QR code. Public, unlike the id
+    code: str = Field(max_length=8, unique=True)
     business_name: str = Field(max_length=100)
     kind: MerchantKind
     # What we charge, in hundredths of a percent

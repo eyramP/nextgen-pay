@@ -1,4 +1,6 @@
 import hashlib
+import hmac
+import uuid
 
 from fastapi import Request
 from redis.asyncio import Redis
@@ -79,6 +81,21 @@ async def limit_prompts(phone: str) -> None:
         _key("prompt", phone),
         settings.PROMPTS_PER_PHONE,
         settings.PROMPT_WINDOW_MINUTES * 60,
+    )
+
+
+def visitor_id(request: Request) -> str:
+    """The same for each visit from one address, without storing the address"""
+    ip = f"visitor|{client_ip(request)}".encode()
+    return hmac.new(settings.SIGNING_KEY.encode(), ip, hashlib.sha256).hexdigest()
+
+
+async def limit_checkouts(visitor: str, merchant_id: uuid.UUID) -> None:
+    """Counted for each shop, because many phones can share one mobile address"""
+    await _hit(
+        _key("checkout", visitor, str(merchant_id)),
+        settings.CHECKOUTS_PER_VISITOR,
+        settings.CHECKOUT_WINDOW_MINUTES * 60,
     )
 
 

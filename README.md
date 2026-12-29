@@ -27,20 +27,22 @@ git tag `bank-final`; it uses a separate database.
 
 ## Trying payments
 
-Every payment is simulated. The end of the customer's phone number decides what happens:
+Every payment is simulated. Sign in, choose **Open your payment page** and pay as
+a customer would. The end of the phone number decides what happens:
 
 | Number ends in | What happens |
 |---|---|
+| `0000` | Pays after a few seconds |
 | `0001` | The customer declines |
 | `0002` | Not enough money |
 | `0003` | No answer, fails after two minutes |
 | `0004` | Pays after a minute |
 | `0005` | The network's reply is lost, but the customer pays |
 | `0006` | The request never reaches the network, fails after about a minute |
-| anything else | Pays after a few seconds |
+| anything else | Waits for Approve or Decline on the simulated phone, for two minutes |
 
 ## Putting it online
 
 A web server must sit in front. It has to send `/api/v1` straight to the API and set
 `X-Forwarded-For` itself, and `FORWARDED_ALLOW_IPS` must hold its address. Next.js trusts any address
-a visitor claims, so without this the sign-in limits can be dodged.
+a visitor claims, so without this the sign-in and payment limits can be dodged.

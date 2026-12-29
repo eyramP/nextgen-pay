@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 
-import { MonthCard } from "@/components/susu-card";
+import { MonthCalendar } from "@/components/month-calendar";
 import { SITE_NAME } from "@/lib/config";
 import { getMe } from "@/lib/session";
 
@@ -45,12 +46,19 @@ async function Account() {
             <p className="text-muted-foreground capitalize">{merchant.role}</p>
           </div>
           <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
-            <MonthCard today={today} />
+            <MonthCalendar today={today} />
             <div>
-              <h3 className="text-xl font-bold">No payments yet</h3>
+              <h3 className="text-xl font-bold">Take a payment</h3>
               <p className="text-muted-foreground">
-                Each day on your card fills in as you get paid.
+                Share your payment page with a customer. They pay without an
+                account.
               </p>
+              <Link
+                href={`/pay/${merchant.code}`}
+                className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+              >
+                Open your payment page
+              </Link>
             </div>
           </div>
         </section>

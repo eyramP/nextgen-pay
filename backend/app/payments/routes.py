@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, status
 
 from backend.app.auth.deps import DbSession
+from backend.app.core.errors import api_error
 from backend.app.ledger.service import merchant_balance
 from backend.app.merchants.deps import require_permission
 from backend.app.merchants.models import MerchantMember
@@ -40,9 +41,12 @@ async def request_payment(
     session: DbSession,
     idempotency_key: IdempotencyKey,
 ) -> PaymentView:
-    payment = await service.request_payment(
-        member.merchant_id, data, idempotency_key, member.user_id, session
-    )
+    try:
+        payment = await service.request_payment(
+            member.merchant_id, data, idempotency_key, member.user_id, session
+        )
+    except service.OverLimit as e:
+        raise api_error(422, e.message, e.action)
     return PaymentView.model_validate(payment, from_attributes=True)
 
 
