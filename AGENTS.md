@@ -7,6 +7,10 @@
 - **Staff routes** always use `require_staff` with every allowed role named.
 - **Money** is whole pesewas or `Decimal`, never `float`. Lock the row, and save the idempotency key
   in the same commit as the money.
+- **Ledger**: money moves only through `ledger/service.record`, in the same commit as the change that
+  caused it. Entries add up to zero and are never edited; correct a mistake with a new transaction.
+- **Providers**: a timeout or lost reply is never a failure. Save the payment before calling the
+  provider, and settle it only through `payments/service.apply_result`.
 - **Errors** use `api_error`; their text is shown to people as it is.
 - **New tables**: add the module to `core/model_registry.py`, then `make migrations name="..."`.
 - **Emails, codes and documents** never go into logs, task results or URLs.

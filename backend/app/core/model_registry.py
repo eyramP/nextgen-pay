@@ -7,4 +7,7 @@ like a deleted table to Alembic.
 
 def load_models() -> None:
     import backend.app.auth.models  # noqa: F401
+    import backend.app.ledger.models  # noqa: F401
     import backend.app.merchants.models  # noqa: F401
+    import backend.app.payments.models  # noqa: F401
+    import backend.app.payments.simulator  # noqa: F401

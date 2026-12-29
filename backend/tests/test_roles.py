@@ -8,8 +8,9 @@ from sqlmodel import select
 from backend.app.auth.models import StaffRole, User
 from backend.app.main import app
 from backend.app.merchants.deps import require_permission
-from backend.app.merchants.models import Merchant, MerchantMember, MerchantRole
+from backend.app.merchants.models import MerchantMember, MerchantRole
 from backend.app.merchants.permissions import Permission
+from backend.app.merchants.service import new_merchant
 from backend.app.scripts.add_staff import add_staff
 from backend.app.staff.deps import require_staff
 from backend.tests.conftest import AUTH, activated, client, log_in
@@ -56,7 +57,7 @@ async def test_what_each_role_can_do(ama, db, role, can_refund, can_request):
 
 
 async def test_another_merchant_looks_like_it_does_not_exist(ama, db):
-    other = Merchant(business_name="Kofi's Shop")
+    other = new_merchant("Kofi's Shop")
     db.add(other)
     await db.commit()
     theirs = await ama.get(f"/test/merchants/{other.id}/refund")

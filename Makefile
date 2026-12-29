@@ -1,6 +1,6 @@
 COMPOSE = docker compose -f local.yml
 
-.PHONY: build down logs test lint migrations migrate db staff
+.PHONY: build down logs test lint migrations migrate db ledger staff
 
 # Start everything: http://localhost:3000, emails at http://localhost:8025
 build:
@@ -29,6 +29,10 @@ migrate:
 
 db:
 	$(COMPOSE) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+# Money held, owed and earned, and whether it balances
+ledger:
+	$(COMPOSE) exec api python -m backend.app.scripts.show_ledger
 
 # make staff args="ama@example.com support Ama Mensah"
 staff:

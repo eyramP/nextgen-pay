@@ -40,12 +40,21 @@ celery_app.conf.update(
     worker_task_log_format="[%(asctime)s: %(levelname)s/%(processName)s][%(task_name)s(%(task_id)s)] %(message)s",
 )
 
+celery_app.conf.beat_schedule = {
+    "check-pending-payments": {
+        "task": "check_pending_payments",
+        "schedule": 5.0,
+        # Skipped when the workers are busy, rather than piling up
+        "options": {"expires": 5},
+    }
+}
+
 # Task arguments hold OTPs and ID images, so keep them out of events and Flower
 celery_app.amqp.argsrepr_maxsize = 1
 celery_app.amqp.kwargsrepr_maxsize = 1
 
 celery_app.autodiscover_tasks(
-    packages=["backend.app.core.tasks"],
+    packages=["backend.app.core.tasks", "backend.app.payments"],
     related_name="tasks",
     force=True,
 )

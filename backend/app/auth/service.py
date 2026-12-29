@@ -23,7 +23,8 @@ from backend.app.core.config import settings
 from backend.app.core.emails import messages
 from backend.app.core.errors import api_error
 from backend.app.core.logging import get_logger
-from backend.app.merchants.models import Merchant, MerchantMember, MerchantRole
+from backend.app.merchants.models import MerchantMember, MerchantRole
+from backend.app.merchants.service import new_merchant
 
 logger = get_logger()
 
@@ -74,7 +75,7 @@ async def sign_up(data: SignUp, session: AsyncSession) -> None:
         # Hashed first, so both cases take about as long
         hashed_password=hash_password(data.password.get_secret_value()),
     )
-    merchant = Merchant(business_name=data.business_name)
+    merchant = new_merchant(data.business_name)
     session.add_all([user, merchant])
     try:
         await session.flush()

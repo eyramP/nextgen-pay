@@ -5,6 +5,7 @@ from backend.app.merchants.models import MerchantRole
 
 class Permission(str, Enum):
     VIEW_PAYMENTS = "view_payments"
+    VIEW_BALANCE = "view_balance"
     REQUEST_PAYMENT = "request_payment"
     REFUND = "refund"
     MANAGE_PAYOUTS = "manage_payouts"

@@ -1,0 +1,44 @@
+"""What every payment provider must be able to do"""
+
+import uuid
+from dataclasses import dataclass
+from enum import Enum
+from typing import Protocol
+
+from backend.app.payments.models import Channel, FailureReason
+
+
+class ProviderUnavailable(Exception):
+    """No clear answer. The customer may still have paid, so never treat it as a failure."""
+
+
+class ChargeStatus(str, Enum):
+    PENDING = "pending"
+    PAID = "paid"
+    FAILED = "failed"
+    UNKNOWN = "unknown"  # the provider has never heard of this payment
+
+
+@dataclass(frozen=True)
+class ChargeResult:
+    status: ChargeStatus
+    amount: int = 0
+    reason: FailureReason | None = None
+
+
+class PaymentProvider(Protocol):
+    async def charge(
+        self, reference: uuid.UUID, amount: int, channel: Channel, phone: str
+    ) -> ChargeResult:
+        """Ask the customer to approve. The same reference never charges twice."""
+
+    async def check(self, reference: uuid.UUID) -> ChargeResult:
+        """Where the payment stands now"""
+
+
+def get_provider(name: str) -> PaymentProvider:
+    from backend.app.payments.simulator import SIMULATOR, Simulator
+
+    if name == SIMULATOR:
+        return Simulator()
+    raise LookupError(f"No payment provider named {name}")

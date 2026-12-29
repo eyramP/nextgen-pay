@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import BigInteger, CheckConstraint, UniqueConstraint
 from sqlalchemy.dialects import postgresql as pg
 from sqlmodel import Column, Field, SQLModel
 
@@ -16,11 +16,29 @@ class MerchantRole(str, Enum):
     CASHIER = "cashier"
 
 
+class MerchantKind(str, Enum):
+    INDIVIDUAL = "individual"  # a seller without a registered business
+    BUSINESS = "business"
+
+
 class Merchant(SQLModel, table=True):
-    """A business that accepts payments"""
+    """A business that accepts payments. Make one with service.new_merchant."""
+
+    __table_args__ = (
+        CheckConstraint("fee_bps between 0 and 10000", name="merchant_fee_bps"),
+        CheckConstraint(
+            "payment_limit > 0 and daily_limit > 0", name="merchant_limits"
+        ),
+    )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     business_name: str = Field(max_length=100)
+    kind: MerchantKind
+    # What we charge, in hundredths of a percent
+    fee_bps: int
+    # The most one payment can be, and the most taken in one day, in pesewas
+    payment_limit: int = Field(sa_type=BigInteger)
+    daily_limit: int = Field(sa_type=BigInteger)
     created_at: datetime = Field(
         default_factory=utc_now,
         sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),

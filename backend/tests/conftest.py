@@ -39,7 +39,14 @@ def migrated_database():
 @pytest.fixture(autouse=True)
 async def clean_state(migrated_database):
     async with engine.begin() as conn:
-        await conn.execute(text('truncate "user", merchant cascade'))
+        # The ledger refuses to be emptied, so its triggers are off for this only
+        await conn.execute(text("set local session_replication_role = replica"))
+        await conn.execute(
+            text(
+                'truncate "user", merchant, ledgeraccount, ledgertransaction, '
+                "ledgerentry, payment, simulatorcharge cascade"
+            )
+        )
     if keys := await redis_client.keys("rate:*"):
         await redis_client.delete(*keys)
 

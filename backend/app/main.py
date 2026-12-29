@@ -11,6 +11,7 @@ from backend.app.core.db import engine, init_db
 from backend.app.core.health import ServiceStatus, health_checker
 from backend.app.core.logging import get_logger
 from backend.app.core.rate_limit import redis_client
+from backend.app.payments.routes import router as payments_router
 
 logger = get_logger()
 
@@ -118,4 +119,5 @@ async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
 
 api_router = APIRouter(prefix=settings.API_V1_STR)
 api_router.include_router(auth_router)
+api_router.include_router(payments_router)
 app.include_router(api_router)

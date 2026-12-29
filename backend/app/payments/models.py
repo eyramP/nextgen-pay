@@ -1,0 +1,73 @@
+import uuid
+from datetime import datetime
+from enum import Enum
+
+from sqlalchemy import BigInteger, CheckConstraint, Index, UniqueConstraint, text
+from sqlalchemy.dialects import postgresql as pg
+from sqlmodel import Column, Field, SQLModel
+
+from backend.app.auth.models import utc_now
+
+
+class Channel(str, Enum):
+    MTN = "mtn"
+    TELECEL = "telecel"
+    AT = "at"
+
+
+class PaymentStatus(str, Enum):
+    PENDING = "pending"  # waiting for the customer or the provider
+    PAID = "paid"
+    FAILED = "failed"
+
+
+class FailureReason(str, Enum):
+    DECLINED = "declined"
+    INSUFFICIENT_FUNDS = "insufficient_funds"
+    NO_ANSWER = "no_answer"
+    NOT_SENT = "not_sent"  # the provider never got it
+
+
+class Payment(SQLModel, table=True):
+    __table_args__ = (
+        UniqueConstraint("merchant_id", "idempotency_key"),
+        CheckConstraint("amount > 0", name="payment_amount"),
+        CheckConstraint("fee between 0 and amount", name="payment_fee"),
+        Index("ix_payment_merchant_id_created_at", "merchant_id", "created_at", "id"),
+        Index(
+            "ix_payment_next_check_at",
+            "next_check_at",
+            postgresql_where=text("status = 'PENDING'"),
+        ),
+    )
+
+    # The provider gets this as our reference, so it can never charge twice for it
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    merchant_id: uuid.UUID = Field(foreign_key="merchant.id")
+    requested_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    idempotency_key: str = Field(max_length=100)
+
+    # Pesewas. The fee is fixed when the payment starts
+    amount: int = Field(sa_type=BigInteger)
+    fee: int = Field(sa_type=BigInteger)
+    channel: Channel
+    customer_phone: str = Field(max_length=12)
+    description: str = Field(max_length=140)
+
+    status: PaymentStatus = Field(default=PaymentStatus.PENDING)
+    failure_reason: FailureReason | None = Field(default=None)
+    provider: str = Field(max_length=20)
+
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),
+    )
+    completed_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
+    # When to ask the provider again, while the payment is pending
+    next_check_at: datetime = Field(
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
+    )

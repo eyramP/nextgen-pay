@@ -19,9 +19,25 @@ git tag `bank-final`; it uses a separate database.
 |---|---|
 | `backend/app/auth` | People, sign-in and sessions |
 | `backend/app/merchants` | Businesses, their teams and what each role may do |
+| `backend/app/ledger` | The record of every pesewa. `make ledger` shows whether it balances |
+| `backend/app/payments` | Payments, and the simulator that stands in for the mobile money networks |
 | `backend/app/staff` | Access for our own staff |
 | `backend/app/core` | Settings, database, email, limits and background tasks |
 | `web` | The Next.js app |
+
+## Trying payments
+
+Every payment is simulated. The end of the customer's phone number decides what happens:
+
+| Number ends in | What happens |
+|---|---|
+| `0001` | The customer declines |
+| `0002` | Not enough money |
+| `0003` | No answer, fails after two minutes |
+| `0004` | Pays after a minute |
+| `0005` | The network's reply is lost, but the customer pays |
+| `0006` | The request never reaches the network, fails after about a minute |
+| anything else | Pays after a few seconds |
 
 ## Putting it online
 
