@@ -84,6 +84,9 @@ make holidays args="add 2027-03-11 Shaqq Day"
 make holidays args="remove 2027-03-10"
 ```
 
+A changed payout account starts after 24 hours. `make payday` acts as if the next payout morning had
+come, so it uses the new account early when its 24 hours are over by then.
+
 An error is logged from 1 December while the next year has none.
 
 ## Trying it on a phone

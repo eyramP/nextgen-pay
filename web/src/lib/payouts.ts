@@ -5,6 +5,8 @@ export type PayoutAccount = {
   number: string;
   holder_name: string;
   simulated: boolean;
+  /** Null when it is used already */
+  starts_at: string | null;
 };
 
 export type PayoutFailure = "account" | "provider" | "not_sent";
@@ -65,6 +67,8 @@ export type NextPayout = {
 
 export type PayoutAccountPage = {
   account: PayoutAccount | null;
+  /** The one that takes over later */
+  change: PayoutAccount | null;
   banks: { code: string; name: string }[];
 };
 

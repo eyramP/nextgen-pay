@@ -80,6 +80,28 @@ def send_payout_account_code_email(
     )
 
 
+def send_payout_account_changed_email(
+    email: str,
+    *,
+    business_name: str,
+    old_account: str,
+    new_account: str,
+    holder_name: str,
+    starts_at: datetime,
+) -> None:
+    queue_email(
+        "payout_account_changed",
+        "Your payout account is changing",
+        email,
+        business_name=business_name,
+        old_account=old_account,
+        new_account=new_account,
+        holder_name=holder_name,
+        starts_at=f"{starts_at:%A} {starts_at.day} {starts_at:%B at %H:%M}",
+        payouts_url=f"{settings.WEB_BASE_URL}/dashboard/payouts",
+    )
+
+
 def send_payout_problem_email(
     email: str,
     *,

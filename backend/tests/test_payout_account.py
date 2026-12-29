@@ -201,12 +201,6 @@ async def test_confirming_twice_and_at_once(ama, shop, outbox, db):
     assert len((await db.exec(select(PayoutAccount))).all()) == 1
 
 
-async def test_only_one_account(ama, shop, outbox, db):
-    added = await add(ama, shop, outbox)
-    assert (await look_up(ama, shop, BANK)).status_code == 409
-    assert await account(ama, shop) == added
-
-
 async def test_two_owners_at_once_get_one_account(ama, shop, outbox, db):
     await activated(outbox, "kofi@example.com")
     kofi = await log_in(outbox, "kofi@example.com", ip="10.0.0.7")
@@ -227,7 +221,10 @@ async def test_two_owners_at_once_get_one_account(ama, shop, outbox, db):
     # The other owner's code is not mine to use
     assert (await confirm(ama, shop, codes[1][1], codes[1][2])).status_code == 404
     replies = await asyncio.gather(*(confirm(w, shop, id, c) for w, id, c in codes))
-    assert sorted(r.status_code for r in replies) == [200, 409]
+    # The second has to start again, and then sees that it is a change
+    assert sorted(r.status_code for r in replies) == [200, 404]
+    page = (await ama.get(f"{shop}/payout-account")).json()
+    assert page["account"] and page["change"] is None
 
 
 async def test_name_checks_are_limited(ama, shop, monkeypatch):

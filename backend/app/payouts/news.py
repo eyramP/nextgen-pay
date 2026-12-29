@@ -7,7 +7,7 @@ from backend.app.core.emails import messages
 from backend.app.core.logging import get_logger
 from backend.app.core.money import cedis
 from backend.app.merchants.service import get_merchant, owner_emails
-from backend.app.payouts.institutions import INSTITUTIONS, hidden_number
+from backend.app.payouts.institutions import account_name
 from backend.app.payouts.models import (
     Payout,
     PayoutAccount,
@@ -28,7 +28,7 @@ FAILED = {
         "The account couldn't receive the money.",
         "The money is back in your balance, and payouts have stopped. Ask your bank or "
         "mobile money network what is wrong. When it is solved, open Payouts and choose "
-        "to use it again.",
+        "to use it again. You can also change the account there.",
     ),
     PayoutFailure.PROVIDER: (
         "Something went wrong at the company that sends the money.",
@@ -45,9 +45,12 @@ WAITING = (
 )
 
 
-async def email_owner(payout_id: uuid.UUID) -> None:
+async def email_owner(
+    payout_id: uuid.UUID, next_account: PayoutAccount | None = None
+) -> None:
     """After a payout failed or has to wait. The money is already saved, so an email
-    that can't be sent never raises."""
+    that can't be sent never raises. With a different account for the next payout,
+    nothing has stopped."""
     try:
         async with async_session() as session:
             payout = await session.get_one(Payout, payout_id)
@@ -60,14 +63,18 @@ async def email_owner(payout_id: uuid.UUID) -> None:
             if failed
             else WAITING
         )
+        if next_account:
+            name = account_name(next_account.institution, next_account.number)
+            what_next = (
+                f"The money is back in your balance. The next payout goes to {name}."
+            )
         for email in owners:
             messages.send_payout_problem_email(
                 email,
                 failed=failed,
                 business_name=merchant.business_name,
                 amount=cedis(payout.amount),
-                account=f"{INSTITUTIONS[account.institution]} "
-                f"{hidden_number(account.institution, account.number)}",
+                account=account_name(account.institution, account.number),
                 reason=reason,
                 what_next=what_next,
                 simulated=payout.provider == SIMULATOR,

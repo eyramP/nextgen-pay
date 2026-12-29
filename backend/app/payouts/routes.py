@@ -35,9 +35,10 @@ CanManage = Annotated[
 
 @router.get("/payout-account")
 async def get_payout_account(member: CanView, session: DbSession) -> PayoutAccountPage:
-    account = await service.get_account(member.merchant_id, session)
+    account, change = await service.get_accounts(member.merchant_id, session)
     return PayoutAccountPage(
         account=PayoutAccountView.of(account) if account else None,
+        change=PayoutAccountView.of(change) if change else None,
         banks=[Bank(code=code, name=name) for code, name in BANKS.items()],
     )
 
@@ -77,6 +78,14 @@ async def use_again(
 ) -> PayoutAccountView:
     account = await service.use_again(member.merchant_id, id, session)
     return PayoutAccountView.of(account)
+
+
+@router.post("/payout-account/{id}/cancel")
+async def cancel_change(
+    id: uuid.UUID, member: CanManage, session: DbSession
+) -> Message:
+    await service.cancel_change(member.merchant_id, id, session)
+    return Message(message="Your payouts stay on the account you use now")
 
 
 Limit = Annotated[int, Query(ge=1, le=100)]

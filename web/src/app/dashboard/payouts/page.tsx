@@ -68,7 +68,7 @@ async function Shop({
 }) {
   const path = payoutAccountPath(shop.merchant_id);
   const payouts = payoutsPath(shop.merchant_id);
-  const [{ account, banks }, first, firstNext] = await Promise.all([
+  const [{ account, change, banks }, first, firstNext] = await Promise.all([
     signedInGet<PayoutAccountPage>(path),
     signedInGet<PayoutPage>(payouts),
     signedInGet<NextPayout>(nextPayoutPath(shop.merchant_id)),
@@ -90,21 +90,16 @@ async function Shop({
         first={first}
         firstNext={firstNext}
       >
-        {account || canManagePayouts(shop) ? (
-          <div className="max-w-md">
-            <ShopAccount
-              path={path}
-              account={account}
-              banks={banks}
-              email={email}
-            />
-          </div>
-        ) : (
-          <p>
-            There is no payout account yet. Only the owner of the business can
-            add one.
-          </p>
-        )}
+        <div className="max-w-md">
+          <ShopAccount
+            path={path}
+            account={account}
+            change={change}
+            canManage={canManagePayouts(shop)}
+            banks={banks}
+            email={email}
+          />
+        </div>
       </LivePayouts>
     </section>
   );

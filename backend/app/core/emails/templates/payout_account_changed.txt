@@ -1,0 +1,19 @@
+{% extends "base.txt" %}
+
+{% block header %} Your payout account is changing {% endblock %}
+
+{% block content %}
+Hello,
+
+From {{ starts_at }}, Ghana time, the money of {{ business_name }} goes to:
+
+{{ new_account }}
+{{ holder_name }}
+
+Until then it still goes to {{ old_account }}.
+
+If this wasn't you, cancel the change now under Payouts, change your password and contact our support team.
+
+{{ payouts_url }}
+
+{% endblock %}

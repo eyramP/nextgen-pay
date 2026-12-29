@@ -34,11 +34,14 @@ export function AddAccount({
   banks,
   email,
   onAdded,
+  onKeep,
 }: {
   path: string;
   banks: PayoutAccountPage["banks"];
   email: string;
   onAdded: (account: PayoutAccount) => void;
+  /** When there is an account already: go back to it */
+  onKeep?: () => void;
 }) {
   const router = useRouter();
   const [found, setFound] = useState<PayoutAccount>();
@@ -69,6 +72,7 @@ export function AddAccount({
     return (
       <Details
         banks={banks}
+        onKeep={onKeep}
         onSend={async (institution, number) =>
           setFound(await ask("/checks", { institution, number }))
         }
@@ -107,7 +111,6 @@ export function AddAccount({
             submit="Use this account"
             onSend={async ({ code }) => {
               onAdded(await ask(`/checks/${found.id}/confirm`, { code }));
-              router.refresh(); // Home, too, no longer asks for an account
             }}
           >
             <Field
@@ -142,7 +145,11 @@ export function AddAccount({
             setCodeSent(true);
           }}
         >
-          <p>Your payouts will go to this person. Check the name carefully.</p>
+          <p>
+            Your payouts will go to this person
+            {onKeep && ", starting 24 hours after you confirm"}. Check the name
+            carefully.
+          </p>
         </AuthForm>
       )}
       <Button variant="ghost" className="h-11" onClick={startAgain}>
@@ -154,9 +161,11 @@ export function AddAccount({
 
 function Details({
   banks,
+  onKeep,
   onSend,
 }: {
   banks: PayoutAccountPage["banks"];
+  onKeep?: () => void;
   onSend: (institution: string, number: string) => Promise<void>;
 }) {
   const [where, setWhere] = useState("mtn");
@@ -168,9 +177,15 @@ function Details({
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h3 className="text-xl font-bold">Add a payout account</h3>
+        {onKeep ? (
+          <StepTitle>Change your payout account</StepTitle>
+        ) : (
+          <h3 className="text-xl font-bold">Add a payout account</h3>
+        )}
         <p className="text-muted-foreground">
-          The mobile money wallet or bank account your money goes to.
+          {onKeep
+            ? "The new one starts 24 hours after you confirm it. Until then nothing changes."
+            : "The mobile money wallet or bank account your money goes to."}
         </p>
       </div>
       <AuthForm
@@ -230,6 +245,11 @@ function Details({
           placeholder={toBank ? undefined : "024 412 3456"}
         />
       </AuthForm>
+      {onKeep && (
+        <Button variant="ghost" className="h-11" onClick={onKeep}>
+          Keep the account I have
+        </Button>
+      )}
     </div>
   );
 }

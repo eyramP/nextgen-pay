@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from backend.app.auth.models import utc_now
 from backend.app.payouts.institutions import INSTITUTIONS, hidden_number
 from backend.app.payouts.models import (
     Payout,
@@ -34,15 +35,19 @@ class PayoutAccountView(BaseModel):
     holder_name: str
     # The app must say so wherever it shows the name
     simulated: bool
+    # Empty when it is used already
+    starts_at: datetime | None
 
     @classmethod
     def of(cls, account: PayoutAccount) -> "PayoutAccountView":
+        waits = account.starts_at and account.starts_at > utc_now()
         return cls(
             id=account.id,
             institution_name=INSTITUTIONS[account.institution],
             number=hidden_number(account.institution, account.number),
             holder_name=account.holder_name,
             simulated=account.provider == SIMULATOR,
+            starts_at=account.starts_at if waits else None,
         )
 
 
@@ -53,6 +58,8 @@ class Bank(BaseModel):
 
 class PayoutAccountPage(BaseModel):
     account: PayoutAccountView | None
+    # The one that takes over later
+    change: PayoutAccountView | None
     # To choose from. The wallets are the same as those customers pay with
     banks: list[Bank]
 

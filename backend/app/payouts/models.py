@@ -19,7 +19,19 @@ class PayoutAccount(SQLModel, table=True):
             "payoutaccount_one_in_use",
             "merchant_id",
             unique=True,
-            postgresql_where=text("confirmed_at is not null"),
+            postgresql_where=text(
+                "confirmed_at is not null and ended_at is null and starts_at is null"
+            ),
+        ),
+        Index(
+            "payoutaccount_one_change",
+            "merchant_id",
+            unique=True,
+            postgresql_where=text("ended_at is null and starts_at is not null"),
+        ),
+        CheckConstraint(
+            "confirmed_at is not null or (starts_at is null and ended_at is null)",
+            name="payoutaccount_draft",
         ),
     )
 
@@ -41,6 +53,14 @@ class PayoutAccount(SQLModel, table=True):
         default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
     )
 
+    # When it takes over from the one in use. Empty for that one. See get_accounts
+    starts_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
+    # When it was cancelled, or another one took over
+    ended_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
     # Since when nothing is sent to it, because it could not receive a payout
     stopped_at: datetime | None = Field(
         default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))

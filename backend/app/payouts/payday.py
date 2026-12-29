@@ -34,7 +34,7 @@ from backend.app.payouts.providers import (
     get_provider,
 )
 from backend.app.payouts.schema import FailedPayout, Hold, NextPayout, Release
-from backend.app.payouts.service import get_account
+from backend.app.payouts.service import get_accounts
 from backend.app.payouts.workdays import (
     first_workday,
     holidays_since,
@@ -113,9 +113,12 @@ async def _pay_shops(
     async with async_session() as session:
         shops = (
             await session.exec(
-                select(PayoutAccount.merchant_id).where(
-                    col(PayoutAccount.confirmed_at).is_not(None)
+                select(PayoutAccount.merchant_id)
+                .where(
+                    col(PayoutAccount.confirmed_at).is_not(None),
+                    col(PayoutAccount.ended_at).is_(None),
                 )
+                .distinct()
             )
         ).all()
     slots = asyncio.Semaphore(SHOPS_AT_ONCE)
@@ -147,7 +150,7 @@ async def _start(
     """Take what is ready out of the balance, if it is enough, and save the payout"""
     async with async_session() as session:
         await lock_merchant(merchant_id, session)
-        account = await get_account(merchant_id, session)
+        account, _ = await get_accounts(merchant_id, session, at=due)
         if account is None or account.stopped_at:
             return None
         if (
@@ -291,8 +294,12 @@ async def apply_result(payout_id: uuid.UUID, result: PayoutResult) -> None:
         )
         failed = payout.status == PayoutStatus.FAILED
         await session.commit()
+        if failed:
+            due = _payout_time(await _next_payday(session))
+            account, _ = await get_accounts(payout.merchant_id, session, at=due)
+            changed = account is not None and account.id != payout.account_id
     if failed:
-        await email_owner(payout_id)
+        await email_owner(payout_id, account if changed else None)
 
 
 async def _check(payout_id: uuid.UUID, provider: str) -> None:
@@ -353,7 +360,7 @@ async def next_payout(merchant_id: uuid.UUID, session: AsyncSession) -> NextPayo
             )
         )
     ).one()
-    account = await get_account(merchant_id, session)
+    account, _ = await get_accounts(merchant_id, session, at=due)
     latest = (
         await session.exec(
             select(Payout)

@@ -44,7 +44,7 @@ export function PayoutProblems({
           text={
             "Your payout account couldn't receive the money, so it's back in your balance. " +
             (isOwner
-              ? "Ask your bank or mobile money network what is wrong."
+              ? "Ask your bank or mobile money network what is wrong, or change the account under Payouts."
               : "Only the owner of the business can start payouts again.")
           }
         >

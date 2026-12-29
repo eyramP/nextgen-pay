@@ -199,7 +199,7 @@ function Upcoming({
         {account === "none"
           ? "It goes out on the first working day after a payout account is added."
           : account === "stopped"
-            ? "It goes out on the first working day after the payout account is used again."
+            ? "It goes out in the first payout after the account works again or is changed."
             : enough
               ? `${weekdayAndDate(day)} at 7:00 am, with anything else you're paid before midnight the day before.`
               : amount === 0

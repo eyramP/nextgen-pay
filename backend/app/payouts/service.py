@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -12,11 +12,11 @@ from backend.app.core.emails import messages
 from backend.app.core.errors import api_error
 from backend.app.core.logging import get_logger
 from backend.app.core.rate_limit import limit_name_checks, limit_payout_codes
-from backend.app.merchants.service import get_merchant, lock_merchant
+from backend.app.merchants.service import get_merchant, lock_merchant, owner_emails
 from backend.app.payouts.institutions import (
     INSTITUTIONS,
+    account_name,
     account_number,
-    hidden_number,
 )
 from backend.app.payouts.models import PayoutAccount
 from backend.app.payouts.providers import ProviderUnavailable, get_provider
@@ -25,25 +25,55 @@ from backend.app.payouts.simulator import SIMULATOR
 logger = get_logger()
 
 PROVIDER_TIMEOUT_SECONDS = 10
+# How long a different account waits, so a thief can't redirect money at once.
+# The Payouts page and the README say it too
+CHANGE_WAIT = timedelta(hours=24)
 
 
-async def get_account(
+async def get_accounts(
+    merchant_id: uuid.UUID, session: AsyncSession, at: datetime | None = None
+) -> tuple[PayoutAccount | None, PayoutAccount | None]:
+    """The one this shop is paid on at a moment, or now, and the change that waits.
+
+    A change takes over by itself when its time comes. The old one is only marked as
+    ended when the owner makes the next change.
+    """
+    in_use, change = await _get_saved(merchant_id, session)
+    if change and change.starts_at <= (at or utc_now()):
+        return change, None
+    return in_use, change
+
+
+async def _get_saved(
     merchant_id: uuid.UUID, session: AsyncSession
-) -> PayoutAccount | None:
-    """The one this shop is paid on"""
-    return (
+) -> tuple[PayoutAccount | None, PayoutAccount | None]:
+    """Without looking at the time. The database allows one of each."""
+    accounts = (
         await session.exec(
-            select(PayoutAccount).where(
+            select(PayoutAccount)
+            .where(
                 PayoutAccount.merchant_id == merchant_id,
                 col(PayoutAccount.confirmed_at).is_not(None),
+                col(PayoutAccount.ended_at).is_(None),
             )
+            .execution_options(populate_existing=True)
         )
-    ).first()
+    ).all()
+    in_use = next((a for a in accounts if a.starts_at is None), None)
+    change = next((a for a in accounts if a.starts_at), None)
+    return in_use, change
 
 
-async def _check_has_none(merchant_id: uuid.UUID, session: AsyncSession) -> None:
-    if await get_account(merchant_id, session):
-        raise api_error(409, "This shop already has a payout account")
+async def _check_is_different(
+    merchant_id: uuid.UUID, institution: str, number: str, session: AsyncSession
+) -> None:
+    in_use, change = await get_accounts(merchant_id, session)
+    for account, message in (
+        (in_use, "Your payouts already go to this account"),
+        (change, "You are already changing to this account"),
+    ):
+        if account and (account.institution, account.number) == (institution, number):
+            raise api_error(409, message)
 
 
 async def _get_draft(
@@ -57,6 +87,7 @@ async def _get_draft(
                 PayoutAccount.id == id,
                 PayoutAccount.merchant_id == merchant_id,
                 PayoutAccount.created_by == user_id,
+                col(PayoutAccount.confirmed_at).is_(None),
             )
             .execution_options(populate_existing=True)
         )
@@ -83,7 +114,7 @@ async def look_up(
         number = account_number(institution, typed)
     except ValueError as e:
         raise api_error(422, str(e))
-    await _check_has_none(merchant_id, session)
+    await _check_is_different(merchant_id, institution, number, session)
     await limit_name_checks(user_id)
 
     await session.commit()  # frees the connection while we wait for the provider
@@ -103,7 +134,7 @@ async def look_up(
         )
 
     await lock_merchant(merchant_id, session)
-    await _check_has_none(merchant_id, session)
+    await _check_is_different(merchant_id, institution, number, session)
     await _delete_drafts(merchant_id, session, user_id)
     draft = PayoutAccount(
         merchant_id=merchant_id,
@@ -136,12 +167,16 @@ def _purpose(draft: PayoutAccount) -> str:
     return f"payout-account:{draft.id}"
 
 
+def _holder(account: PayoutAccount) -> str:
+    simulated = " (simulated name)" if account.provider == SIMULATOR else ""
+    return account.holder_name + simulated
+
+
 async def send_code(
     merchant_id: uuid.UUID, id: uuid.UUID, user: User, session: AsyncSession
 ) -> None:
     await limit_payout_codes(user.id)
     await lock_merchant(merchant_id, session)
-    await _check_has_none(merchant_id, session)
     draft = await _get_draft(merchant_id, id, user.id, session)
     code = generate_otp()
     draft.code_hash = hash_otp(code, user.id, _purpose(draft))
@@ -155,10 +190,8 @@ async def send_code(
         user.email,
         code,
         merchant.business_name,
-        f"{INSTITUTIONS[draft.institution]} "
-        f"{hidden_number(draft.institution, draft.number)}",
-        draft.holder_name
-        + (" (simulated name)" if draft.provider == SIMULATOR else ""),
+        account_name(draft.institution, draft.number),
+        _holder(draft),
     )
 
 
@@ -169,14 +202,16 @@ async def confirm(
     code: str,
     session: AsyncSession,
 ) -> PayoutAccount:
-    """Start paying the shop on this account. Safe to repeat."""
-    # So guesses sent at the same time are all counted, and only one account wins
+    """Use this account: at once if it is the first one, or else after a wait.
+
+    Safe to repeat.
+    """
+    # So guesses sent at the same time are all counted, and changes don't mix
     await lock_merchant(merchant_id, session)
-    in_use = await get_account(merchant_id, session)
-    if in_use and in_use.id == id and in_use.created_by == user_id:
-        return in_use  # the first reply was lost
-    if in_use:
-        raise api_error(409, "This shop already has a payout account")
+    in_use, change = await get_accounts(merchant_id, session)
+    for account in (in_use, change):
+        if account and account.id == id and account.created_by == user_id:
+            return account  # the first reply was lost
     draft = await _get_draft(merchant_id, id, user_id, session)
 
     now = utc_now()
@@ -193,14 +228,87 @@ async def confirm(
         raise api_error(
             400, "Invalid or expired code", "Check the code or ask for a new one"
         )
+    if change:
+        change.ended_at = now
+    if in_use:
+        await _make_room(in_use, session)
+    await session.flush()  # first, because the database allows only one of each
     draft.confirmed_at = now
+    if in_use:
+        draft.starts_at = now + CHANGE_WAIT
     draft.code_hash = ""
     draft.code_expires_at = None
     await session.flush()
     await _delete_drafts(merchant_id, session)
     await session.commit()
-    logger.info(f"Merchant {merchant_id} has a payout account, added by {user_id}")
+    if in_use:
+        logger.info(f"Merchant {merchant_id} changes its account, asked by {user_id}")
+        await _email_about_change(in_use, draft, session)
+    else:
+        logger.info(f"Merchant {merchant_id} has a payout account, added by {user_id}")
     return draft
+
+
+async def _make_room(in_use: PayoutAccount, session: AsyncSession) -> None:
+    """If this one was a change itself, end the account it took over from"""
+    if in_use.starts_at is None:
+        return
+    replaced, _ = await _get_saved(in_use.merchant_id, session)
+    if replaced:
+        replaced.ended_at = in_use.starts_at
+        await session.flush()  # before this one takes its place
+    in_use.starts_at = None
+
+
+async def _email_about_change(
+    old: PayoutAccount, new: PayoutAccount, session: AsyncSession
+) -> None:
+    """To every owner, also the one who asked: it may be someone using their phone.
+    The change is saved already, so an email that can't be sent never raises."""
+    try:
+        merchant = await get_merchant(new.merchant_id, session)
+        for email in await owner_emails(new.merchant_id, session):
+            messages.send_payout_account_changed_email(
+                email,
+                business_name=merchant.business_name,
+                old_account=account_name(old.institution, old.number),
+                new_account=account_name(new.institution, new.number),
+                holder_name=_holder(new),
+                starts_at=new.starts_at,
+            )
+    except Exception as e:
+        # Only the kind of error, because the rest can hold their email
+        logger.error(
+            f"No email about the changed account of merchant {new.merchant_id}: "
+            f"{type(e).__name__}"
+        )
+
+
+async def cancel_change(
+    merchant_id: uuid.UUID, id: uuid.UUID, session: AsyncSession
+) -> None:
+    """Keep the account in use. Safe to repeat."""
+    await lock_merchant(merchant_id, session)
+    account = (
+        await session.exec(
+            select(PayoutAccount).where(
+                PayoutAccount.id == id,
+                PayoutAccount.merchant_id == merchant_id,
+                col(PayoutAccount.confirmed_at).is_not(None),
+            )
+        )
+    ).first()
+    if account is None:
+        raise api_error(404, "We can't find this change")
+    now = utc_now()
+    if account.starts_at is None or (
+        account.ended_at is None and account.starts_at <= now
+    ):
+        raise api_error(409, "This account is used already", "You can change it again")
+    if account.ended_at is None:
+        account.ended_at = now
+        await session.commit()
+        logger.info(f"Merchant {merchant_id} cancelled the change of its account")
 
 
 async def use_again(
@@ -211,7 +319,7 @@ async def use_again(
     No code is needed, because the money goes to the same account as before.
     """
     await lock_merchant(merchant_id, session)
-    account = await get_account(merchant_id, session)
+    account, _ = await get_accounts(merchant_id, session)
     if account is None or account.id != id:
         raise api_error(404, "The shop no longer uses this account")
     account.stopped_at = None

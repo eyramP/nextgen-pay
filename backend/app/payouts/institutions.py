@@ -47,3 +47,8 @@ def account_number(institution: str, typed: str) -> str:
 
 def hidden_number(institution: str, number: str) -> str:
     return hidden_phone(number) if institution in WALLETS else f"••• {number[-4:]}"
+
+
+def account_name(institution: str, number: str) -> str:
+    """As people see it, like MTN MoMo 024 ••• 3456"""
+    return f"{INSTITUTIONS[institution]} {hidden_number(institution, number)}"
