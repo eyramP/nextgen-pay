@@ -166,7 +166,7 @@ function Details({
   }, []);
   const toBank = where === BANK;
   return (
-    <>
+    <div className="flex flex-col gap-5">
       <div>
         <h3 className="text-xl font-bold">Add a payout account</h3>
         <p className="text-muted-foreground">
@@ -230,6 +230,6 @@ function Details({
           placeholder={toBank ? undefined : "024 412 3456"}
         />
       </AuthForm>
-    </>
+    </div>
   );
 }

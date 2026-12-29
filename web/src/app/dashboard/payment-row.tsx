@@ -1,11 +1,12 @@
 import { cn } from "cn";
-import { ChevronDown } from "lucide-react";
 import { Fragment } from "react";
 
 import { CHANNELS, paidFrom } from "@/lib/checkout";
 import { cedis } from "@/lib/money";
 import { STATUSES, type Payment } from "@/lib/payments";
 import { dateAndTime, shortDateAndTime } from "@/lib/time";
+
+import { DetailRows, Row } from "./row";
 
 const FAILED = {
   declined: "The customer declined it.",
@@ -38,52 +39,22 @@ export function PaymentRow({
     payment.description && paidFrom(payment),
   ].filter(Boolean);
   return (
-    <li className={cn(justPaid && "animate-just-paid")}>
-      <details className="group">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-2 py-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
-          <span className="min-w-0">
-            <span className="block font-medium wrap-anywhere">
-              {payment.description || paidFrom(payment)}
-            </span>
-            <span className="block text-sm text-muted-foreground">
-              {about.map((part, i) => (
-                <Fragment key={i}>
-                  {i > 0 && " · "}
-                  <span className="whitespace-nowrap">{part}</span>
-                </Fragment>
-              ))}
-            </span>
-          </span>
-          <span className="flex shrink-0 items-center gap-2">
-            <span className="text-right">
-              <span
-                className={cn(
-                  "block font-bold",
-                  status !== "paid" && "font-medium text-muted-foreground",
-                )}
-              >
-                {cedis(payment.amount)}
-              </span>
-              <span
-                className={cn(
-                  "block text-sm",
-                  status === "failed"
-                    ? "text-destructive"
-                    : "text-muted-foreground",
-                )}
-              >
-                {STATUSES[status]}
-              </span>
-            </span>
-            <ChevronDown
-              aria-hidden="true"
-              className="size-5 text-muted-foreground group-open:rotate-180"
-            />
-          </span>
-        </summary>
-        <Details payment={payment} />
-      </details>
-    </li>
+    <Row
+      className={cn(justPaid && "animate-just-paid")}
+      title={payment.description || paidFrom(payment)}
+      about={about.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && " · "}
+          <span className="whitespace-nowrap">{part}</span>
+        </Fragment>
+      ))}
+      amount={cedis(payment.amount)}
+      counts={status === "paid"}
+      status={STATUSES[status]}
+      failed={status === "failed"}
+    >
+      <Details payment={payment} />
+    </Row>
   );
 }
 
@@ -114,14 +85,5 @@ function Details({ payment }: { payment: Payment }) {
     ["Reference", payment.id],
     ["Kind", payment.simulated && "Simulated. No real money moved."],
   ].filter((row): row is [string, string] => Boolean(row[1]));
-  return (
-    <dl className="mx-2 mb-4 grid gap-x-8 gap-y-3 rounded-lg bg-card p-4 text-sm text-card-foreground sm:grid-cols-2">
-      {rows.map(([name, value]) => (
-        <div key={name}>
-          <dt className="text-muted-foreground">{name}</dt>
-          <dd className="font-medium wrap-anywhere">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <DetailRows rows={rows} />;
 }

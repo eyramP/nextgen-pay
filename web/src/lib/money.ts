@@ -3,9 +3,10 @@ const format = new Intl.NumberFormat("en-GH", {
   maximumFractionDigits: 2,
 });
 
-/** 5000 pesewas becomes GHS 50.00 */
+/** 5000 pesewas becomes GHS 50.00, and -5000 becomes −GHS 50.00 */
 export function cedis(pesewas: number): string {
-  return `GHS ${format.format(pesewas / 100)}`;
+  const sign = pesewas < 0 ? "−" : "";
+  return `${sign}GHS ${format.format(Math.abs(pesewas) / 100)}`;
 }
 
 /** What someone typed, like 50, 1,200 or 7.5, in pesewas. Null if it is unclear. */

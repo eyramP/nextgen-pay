@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     NAME_CHECKS_PER_PERSON: int = 10
     PAYOUT_CODES_PER_PERSON: int = 5
     PAYOUT_ACCOUNT_WINDOW_MINUTES: int = 60
+    # When payouts go out, in Ghana time, and the least that is sent, in pesewas
+    PAYOUT_HOUR: int = 7
+    SMALLEST_PAYOUT: int = 10_00
     # How long a link to a private document works
     PRIVATE_IMAGE_LINK_MINUTES: int = 5
 

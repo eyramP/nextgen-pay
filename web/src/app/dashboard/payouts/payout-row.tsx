@@ -1,0 +1,120 @@
+"use client";
+
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { ApiError, getSignedIn } from "@/lib/api";
+import { cedis } from "@/lib/money";
+import type { PaymentPage } from "@/lib/payments";
+import type { Payout } from "@/lib/payouts";
+import { dateAndTime } from "@/lib/time";
+
+import { PaymentRow } from "../payment-row";
+import { DetailRows, Row } from "../row";
+
+const STATUSES = { sending: "On its way", paid: "Paid out", failed: "Failed" };
+
+const FAILED = {
+  account: "The account can't receive this money.",
+  provider: "Something went wrong at the company that sends the money.",
+  not_sent: "It didn't reach the company that sends the money.",
+};
+
+/** One payout in a list. Pressing it shows how it was made up, and its payments. */
+export function PayoutRow({ payout, path }: { payout: Payout; path: string }) {
+  const { status, sales, fees, left_over } = payout;
+  const rows = [
+    [
+      "Why it failed",
+      status === "failed" &&
+        `${FAILED[payout.failure_reason ?? "provider"]} The money is back in your balance.`,
+    ],
+    ["Customers paid", cedis(sales)],
+    ["Our fees", cedis(-fees)],
+    ["Left over from before", left_over !== 0 && cedis(left_over)],
+    ["Payout", cedis(payout.amount)],
+    ["Sent to", `${payout.institution_name}, ${payout.number}`],
+    ["Started", dateAndTime(payout.created_at)],
+    [
+      status === "paid" ? "Paid out" : "Ended",
+      payout.completed_at && dateAndTime(payout.completed_at),
+    ],
+    ["Reference", payout.id],
+    ["Kind", payout.simulated && "Simulated. No real money moved."],
+  ].filter((row): row is [string, string] => Boolean(row[1]));
+  return (
+    <Row
+      title={dateAndTime(payout.created_at)}
+      about={`${payout.institution_name}, ${payout.number}`}
+      amount={cedis(payout.amount)}
+      counts={status === "paid"}
+      status={STATUSES[status]}
+      failed={status === "failed"}
+    >
+      <DetailRows rows={rows} />
+      {sales > 0 && <Payments path={`${path}/${payout.id}/payments`} />}
+    </Row>
+  );
+}
+
+function Payments({ path }: { path: string }) {
+  const [list, setList] = useState<PaymentPage>();
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function load() {
+    setLoading(true);
+    setError("");
+    try {
+      const more = await getSignedIn<PaymentPage>(
+        list?.next ? `${path}?before=${list.next}` : path,
+      );
+      setList({
+        payments: [...(list?.payments ?? []), ...more.payments],
+        next: more.next,
+      });
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      setError("We couldn't load the payments.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const more = !list || list.next;
+  return (
+    <div className="mb-4 px-2">
+      {list && (
+        <>
+          <h4 className="font-bold">Payments in this payout</h4>
+          <ul className="divide-y">
+            {list.payments.map((payment) => (
+              <PaymentRow key={payment.id} payment={payment} />
+            ))}
+          </ul>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="mb-2 text-destructive">
+          {error}
+        </p>
+      )}
+      {more && (
+        <Button
+          variant="outline"
+          className="mt-2 h-11 px-4"
+          disabled={loading}
+          onClick={load}
+        >
+          {loading
+            ? "Loading…"
+            : error
+              ? "Try again"
+              : list
+                ? "Show more"
+                : "Show its payments"}
+        </Button>
+      )}
+    </div>
+  );
+}

@@ -4,17 +4,17 @@
 
 **Blocked by:** 01 (Add a payout account)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Pays Monday to Friday except listed holidays; after a weekend or holiday everything waiting goes out together
-- [ ] A payment just before midnight is included and one just after is not; if the system was down at 7:00, payouts go as soon as it is back that day
-- [ ] At most one payout per shop for each payday, also when the job runs twice or many times at once
-- [ ] Less than GHS 10 waits, and a shop without an account waits; both are paid later in full, and the page says why
-- [ ] The money leaves the balance when the payout starts and is on its way out in the ledger until the provider confirms it; no balance goes below zero
-- [ ] The payout is saved before the provider is asked; a lost answer is checked again with the same reference and never sent twice
-- [ ] Each payout saves how its amount was made up: sales, fees and anything left over; the parts add up to the amount
-- [ ] Holidays are stored in the database with Ghana's 2027 list and changed with a command; a missing next year is reported in good time
-- [ ] `make payday` sends the next payouts at once, including today's money, and refuses to run in production; nothing is paid out in production
-- [ ] Test accounts succeed, fail or give no clear answer
-- [ ] Payouts are labelled as simulated; `make ledger` shows money on its way out and balances
-- [ ] Migrations go up and down on a database with payments
+- [x] Pays Monday to Friday except listed holidays; after a weekend or holiday everything waiting goes out together
+- [x] A payment just before midnight is included and one just after is not; if the system was down at 7:00, payouts go as soon as it is back that day
+- [x] At most one payout per shop for each payday, also when the job runs twice or many times at once
+- [x] Less than GHS 10 waits, and a shop without an account waits; both are paid later in full, and the page says why
+- [x] The money leaves the balance when the payout starts and is on its way out in the ledger until the provider confirms it; no balance goes below zero
+- [x] The payout is saved before the provider is asked; a lost answer is checked again with the same reference and never sent twice
+- [x] Each payout saves how its amount was made up: sales, fees and anything left over; the parts add up to the amount
+- [x] Holidays are stored in the database with Ghana's 2027 list and changed with a command; a missing next year is reported in good time
+- [x] `make payday` sends the next payouts at once, including today's money, and refuses to run in production; nothing is paid out in production
+- [x] Test accounts succeed, fail or give no clear answer
+- [x] Payouts are labelled as simulated; `make ledger` shows money on its way out and balances
+- [x] Migrations go up and down on a database with payments

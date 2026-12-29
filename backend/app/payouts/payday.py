@@ -1,0 +1,349 @@
+"""Paying shops: what is ready, sending it, and finding out how it ended"""
+
+import asyncio
+import uuid
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import tuple_
+from sqlmodel import col, select, update
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from backend.app.auth.models import utc_now
+from backend.app.core.background import Lock, only_one
+from backend.app.core.config import settings
+from backend.app.core.db import async_session
+from backend.app.core.errors import api_error
+from backend.app.core.logging import get_logger
+from backend.app.ledger import service as ledger
+from backend.app.merchants.service import lock_merchant
+from backend.app.payments import service as payments
+from backend.app.payments.periods import day_range
+from backend.app.payments.providers import NOT_SENT_AFTER, next_check
+from backend.app.payouts.models import (
+    Payday,
+    Payout,
+    PayoutAccount,
+    PayoutFailure,
+    PayoutStatus,
+)
+from backend.app.payouts.providers import (
+    PayoutResult,
+    PayoutState,
+    ProviderUnavailable,
+    get_provider,
+)
+from backend.app.payouts.service import get_account
+from backend.app.payouts.workdays import first_workday, knows_holidays_of
+
+logger = get_logger()
+
+PROVIDER_TIMEOUT_SECONDS = 10
+SHOPS_AT_ONCE = 5
+CHECK_BATCH = 50
+
+
+async def pay_if_due() -> int:
+    """Pay every shop, once each working day. Safe to run at any time and at once.
+
+    After a late start it still pays that day. Returns how many payouts it sent.
+    """
+    now = utc_now()
+    today = now.date()
+    if settings.ENVIRONMENT == "production" or now.hour < settings.PAYOUT_HOUR:
+        # In production there is only the simulator, which pays nobody
+        return 0
+    async with only_one(Lock.PAY_SHOPS) as free, async_session() as session:
+        if not free or await session.get(Payday, today):
+            return 0
+        if await first_workday(today, session) != today:
+            return 0
+        sent, all_done = await _pay_shops(today, day_range(today)[0])
+        if all_done:
+            session.add(Payday(day=today))
+            if today.month == 12 and not await knows_holidays_of(
+                today.year + 1, session
+            ):
+                logger.error(
+                    f"Add the public holidays of {today.year + 1}, or payouts will go "
+                    "out on them. See make holidays"
+                )
+        await session.commit()
+    return len(sent)
+
+
+async def pay_now() -> list[int]:
+    """For demos: as if the next payout morning had come. Returns the amounts."""
+    if settings.ENVIRONMENT == "production":
+        raise RuntimeError("Not in production")
+    sent, _ = await _pay_shops(None, utc_now())
+    return sent
+
+
+async def _pay_shops(payday: date | None, until: datetime) -> tuple[list[int], bool]:
+    """Returns the amounts sent, and whether every shop had its turn"""
+    async with async_session() as session:
+        shops = (
+            await session.exec(
+                select(PayoutAccount.merchant_id).where(
+                    col(PayoutAccount.confirmed_at).is_not(None)
+                )
+            )
+        ).all()
+    slots = asyncio.Semaphore(SHOPS_AT_ONCE)
+    sent: list[int] = []
+
+    async def pay(merchant_id: uuid.UUID) -> bool:
+        async with slots:
+            try:
+                started = await _start(merchant_id, payday, until)
+                if started:
+                    sent.append(started[0].amount)
+                    await _send(*started)
+                return True
+            except Exception as e:
+                # One broken shop must not hold up the others
+                logger.opt(exception=e).error(f"Could not pay merchant {merchant_id}")
+                return False
+
+    return sent, all(await asyncio.gather(*map(pay, shops)))
+
+
+async def _start(
+    merchant_id: uuid.UUID, payday: date | None, until: datetime
+) -> tuple[Payout, PayoutAccount] | None:
+    """Take what is ready out of the balance, if it is enough, and save the payout"""
+    async with async_session() as session:
+        await lock_merchant(merchant_id, session)
+        account = await get_account(merchant_id, session)
+        if account is None or (
+            await ledger.merchant_balance(merchant_id, session)
+            < settings.SMALLEST_PAYOUT
+        ):
+            return None
+        if (
+            payday
+            and (
+                await session.exec(
+                    select(Payout.id).where(
+                        Payout.merchant_id == merchant_id, Payout.payday == payday
+                    )
+                )
+            ).first()
+        ):
+            return None
+
+        id = uuid.uuid4()
+        sales, fees = await payments.add_to_payout(merchant_id, id, until, session)
+        # The rest of the balance is newer payments, which are left for next time.
+        # Read together, so one that is paid at this moment is in both or in neither
+        balance, newer = (
+            await session.exec(
+                select(
+                    ledger.balance_of(merchant_id), payments.not_paid_out(merchant_id)
+                )
+            )
+        ).one()
+        amount = int(balance) - int(newer)
+        if amount < settings.SMALLEST_PAYOUT:
+            return None  # nothing is saved, so its payments wait too
+
+        # Not when the run began: a long run would make this look old, and the checks
+        # would give the money back while it is still being sent
+        now = utc_now()
+        payout = Payout(
+            id=id,
+            merchant_id=merchant_id,
+            account_id=account.id,
+            payday=payday,
+            amount=amount,
+            sales=sales,
+            fees=fees,
+            left_over=amount - (sales - fees),
+            provider=account.provider,
+            created_at=now,
+            next_check_at=next_check(now, now),
+        )
+        session.add(payout)
+        await ledger.record(
+            f"payout:{id}",
+            {
+                ledger.merchant_account(merchant_id): amount,
+                ledger.IN_TRANSIT: -amount,
+            },
+            session,
+        )
+        # Before the provider is asked, so no payout can exist without a record
+        await session.commit()
+        return payout, account
+
+
+async def _send(payout: Payout, account: PayoutAccount) -> None:
+    try:
+        async with asyncio.timeout(PROVIDER_TIMEOUT_SECONDS):
+            result = await get_provider(payout.provider).send(
+                payout.id, payout.amount, account.institution, account.number
+            )
+    except (ProviderUnavailable, TimeoutError):
+        # It may have been paid. The regular checks will find out
+        logger.warning(f"No answer when sending payout {payout.id}")
+    except Exception as e:
+        logger.opt(exception=e).error(f"Could not send payout {payout.id}")
+    else:
+        await apply_result(payout.id, result)
+
+
+async def apply_result(payout_id: uuid.UUID, result: PayoutResult) -> None:
+    """Save what the provider said. Safe to repeat, in any order and at once."""
+    now = utc_now()
+    async with async_session() as session:
+        payout = (
+            await session.exec(
+                select(Payout).where(Payout.id == payout_id).with_for_update()
+            )
+        ).one()
+        said = {
+            PayoutState.PAID: PayoutStatus.PAID,
+            PayoutState.FAILED: PayoutStatus.FAILED,
+        }.get(result.state)
+
+        if payout.status != PayoutStatus.SENDING:
+            if said and said != payout.status:
+                # A person has to look at this. Moving money now could pay twice
+                logger.error(
+                    f"{payout.provider} now says {said.value} for payout {payout.id}, "
+                    f"which we have as {payout.status.value}"
+                )
+            return
+        if said == PayoutStatus.PAID:
+            if result.amount != payout.amount:
+                # Left as it is on purpose: a person has to look at this
+                logger.error(
+                    f"Payout {payout.id} is for {payout.amount} pesewas, "
+                    f"but {payout.provider} paid {result.amount}"
+                )
+                return
+            payout.status = PayoutStatus.PAID
+            goes_to = ledger.provider_account(payout.provider)
+        elif said == PayoutStatus.FAILED:
+            payout.failure_reason = result.reason or PayoutFailure.PROVIDER
+        elif (
+            result.state == PayoutState.UNKNOWN
+            and now - payout.created_at > NOT_SENT_AFTER
+        ):
+            payout.failure_reason = PayoutFailure.NOT_SENT
+        else:
+            return
+        if payout.failure_reason:
+            payout.status = PayoutStatus.FAILED
+            goes_to = ledger.merchant_account(payout.merchant_id)
+
+        payout.completed_at = now
+        await ledger.record(
+            f"payout:{payout.id}:{payout.status.value}",
+            {ledger.IN_TRANSIT: payout.amount, goes_to: -payout.amount},
+            session,
+        )
+        await session.commit()
+
+
+async def _check(payout_id: uuid.UUID, provider: str) -> None:
+    """Ask the provider once and save the answer. Never raises."""
+    try:
+        async with asyncio.timeout(PROVIDER_TIMEOUT_SECONDS):
+            result = await get_provider(provider).check(payout_id)
+        await apply_result(payout_id, result)
+    except (ProviderUnavailable, TimeoutError):
+        logger.warning(f"No answer when checking payout {payout_id}")
+    except Exception as e:
+        # One broken payout must not hold up the others
+        logger.opt(exception=e).error(f"Could not check payout {payout_id}")
+
+
+async def check_sent_payouts() -> int:
+    """Ask the provider about payouts that are due a check. Returns how many."""
+    now = utc_now()
+    async with async_session() as session:
+        due = (
+            await session.exec(
+                select(Payout.id, Payout.provider, Payout.created_at)
+                .where(
+                    Payout.status == PayoutStatus.SENDING, Payout.next_check_at <= now
+                )
+                .order_by(col(Payout.next_check_at))
+                .limit(CHECK_BATCH)
+                .with_for_update(skip_locked=True)
+            )
+        ).all()
+        for id, _, created_at in due:
+            await session.exec(
+                update(Payout)
+                .where(col(Payout.id) == id)
+                .values(next_check_at=next_check(created_at, now))
+            )
+        await session.commit()
+
+    slots = asyncio.Semaphore(SHOPS_AT_ONCE)
+
+    async def check(id: uuid.UUID, provider: str) -> None:
+        async with slots:
+            await _check(id, provider)
+
+    await asyncio.gather(*(check(id, provider) for id, provider, _ in due))
+    return len(due)
+
+
+async def next_payout(
+    merchant_id: uuid.UUID, session: AsyncSession
+) -> tuple[date, int]:
+    """The next payday, and what would go out if no more money came in"""
+    today = utc_now().date()
+    day = await first_workday(today, session)
+    if day == today and await session.get(Payday, today):
+        day = await first_workday(today + timedelta(days=1), session)
+    balance, newer = (
+        await session.exec(
+            select(
+                ledger.balance_of(merchant_id),
+                payments.not_paid_out(merchant_id, since=day_range(day)[0]),
+            )
+        )
+    ).one()
+    return day, int(balance) - int(newer)
+
+
+async def get_payout(
+    merchant_id: uuid.UUID, payout_id: uuid.UUID, session: AsyncSession
+) -> Payout:
+    payout = (
+        await session.exec(
+            select(Payout).where(
+                Payout.id == payout_id, Payout.merchant_id == merchant_id
+            )
+        )
+    ).first()
+    if payout is None:
+        raise api_error(404, "Payout not found")
+    return payout
+
+
+async def list_payouts(
+    merchant_id: uuid.UUID, limit: int, before: uuid.UUID | None, session: AsyncSession
+) -> tuple[list[tuple[Payout, PayoutAccount]], uuid.UUID | None]:
+    """Newest first, with their accounts, and where the next page starts if any"""
+    query = (
+        select(Payout, PayoutAccount)
+        .join(PayoutAccount, col(PayoutAccount.id) == col(Payout.account_id))
+        .where(Payout.merchant_id == merchant_id)
+    )
+    if before:
+        last = await get_payout(merchant_id, before, session)
+        query = query.where(
+            tuple_(col(Payout.created_at), col(Payout.id))
+            < tuple_(last.created_at, last.id)
+        )
+    query = query.order_by(col(Payout.created_at).desc(), col(Payout.id).desc()).limit(
+        limit + 1
+    )
+    found = list((await session.exec(query)).all())
+    page = found[:limit]
+    return page, page[-1][0].id if len(found) > limit else None

@@ -1,9 +1,15 @@
 import uuid
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
 from backend.app.payouts.institutions import INSTITUTIONS, hidden_number
-from backend.app.payouts.models import PayoutAccount
+from backend.app.payouts.models import (
+    Payout,
+    PayoutAccount,
+    PayoutFailure,
+    PayoutStatus,
+)
 from backend.app.payouts.simulator import SIMULATOR
 
 
@@ -48,3 +54,45 @@ class PayoutAccountPage(BaseModel):
     account: PayoutAccountView | None
     # To choose from. The wallets are the same as those customers pay with
     banks: list[Bank]
+
+
+class PayoutView(BaseModel):
+    id: uuid.UUID
+    # Pesewas: amount = sales - fees + left_over
+    amount: int
+    sales: int
+    fees: int
+    left_over: int
+    status: PayoutStatus
+    failure_reason: PayoutFailure | None
+    payday: date | None
+    created_at: datetime
+    completed_at: datetime | None
+    # Where it was sent, which may no longer be the shop's account
+    institution_name: str
+    number: str
+    simulated: bool
+
+    @classmethod
+    def of(cls, payout: Payout, account: PayoutAccount) -> "PayoutView":
+        return cls(
+            **payout.model_dump(
+                exclude={"merchant_id", "account_id", "provider", "next_check_at"}
+            ),
+            institution_name=INSTITUTIONS[account.institution],
+            number=hidden_number(account.institution, account.number),
+            simulated=payout.provider == SIMULATOR,
+        )
+
+
+class PayoutPage(BaseModel):
+    payouts: list[PayoutView]
+    # Send this as "before" to get the next page
+    next: uuid.UUID | None
+
+
+class NextPayout(BaseModel):
+    day: date
+    # Pesewas ready for that day so far. Less than the smallest waits
+    amount: int
+    smallest: int

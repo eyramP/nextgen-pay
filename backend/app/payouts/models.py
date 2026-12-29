@@ -1,7 +1,8 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from enum import Enum
 
-from sqlalchemy import CheckConstraint, Index, text
+from sqlalchemy import BigInteger, CheckConstraint, Index, UniqueConstraint, text
 from sqlalchemy.dialects import postgresql as pg
 from sqlmodel import Column, Field, SQLModel
 
@@ -46,3 +47,74 @@ class PayoutAccount(SQLModel, table=True):
         default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
     )
     code_attempts: int = Field(default=0)
+
+
+class PayoutStatus(str, Enum):
+    SENDING = "sending"  # until the provider says how it ended
+    PAID = "paid"
+    FAILED = "failed"  # the money is back in the balance
+
+
+class PayoutFailure(str, Enum):
+    ACCOUNT = "account"  # the account can't receive it
+    PROVIDER = "provider"  # something went wrong on their side
+    NOT_SENT = "not_sent"  # the provider never got it
+
+
+class Payout(SQLModel, table=True):
+    """Money sent to a shop. The payments it covers point to it."""
+
+    __table_args__ = (
+        # At most one for each payday, however often the job runs
+        UniqueConstraint("merchant_id", "payday"),
+        CheckConstraint(
+            "amount > 0 and amount = sales - fees + left_over", name="payout_amount"
+        ),
+        Index("ix_payout_merchant_id_created_at", "merchant_id", "created_at", "id"),
+        Index(
+            "ix_payout_next_check_at",
+            "next_check_at",
+            postgresql_where=text("status = 'SENDING'"),
+        ),
+    )
+
+    # The provider gets this as our reference, so it can never pay twice for it
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    merchant_id: uuid.UUID = Field(foreign_key="merchant.id")
+    account_id: uuid.UUID = Field(foreign_key="payoutaccount.id")
+    # Empty when it was sent by hand for a demo
+    payday: date | None = Field(default=None)
+
+    # Pesewas. How the amount was made up never changes afterwards
+    amount: int = Field(sa_type=BigInteger)
+    sales: int = Field(sa_type=BigInteger)
+    fees: int = Field(sa_type=BigInteger)
+    # Not from these payments, like an earlier payout that failed
+    left_over: int = Field(sa_type=BigInteger)
+
+    status: PayoutStatus = Field(default=PayoutStatus.SENDING)
+    failure_reason: PayoutFailure | None = Field(default=None)
+    provider: str = Field(max_length=20)
+    created_at: datetime = Field(
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
+    )
+    completed_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
+    # When to ask the provider again, while it is on its way
+    next_check_at: datetime = Field(
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
+    )
+
+
+class Payday(SQLModel, table=True):
+    """A day on which every shop has had its turn"""
+
+    day: date = Field(primary_key=True)
+
+
+class Holiday(SQLModel, table=True):
+    """A public holiday in Ghana, when no payouts go out"""
+
+    day: date = Field(primary_key=True)
+    name: str = Field(max_length=100)

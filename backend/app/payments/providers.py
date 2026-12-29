@@ -2,10 +2,25 @@
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from enum import Enum
 from typing import Protocol
 
 from backend.app.payments.models import Channel, FailureReason
+
+# Something the provider still does not know after this long never reached it.
+# Must be well over the time we wait for an answer
+NOT_SENT_AFTER = timedelta(minutes=1)
+
+
+def next_check(created_at: datetime, now: datetime) -> datetime:
+    """Often at first, then less, but never giving up"""
+    age = now - created_at
+    if age < timedelta(minutes=5):
+        return now + timedelta(seconds=5)
+    if age < timedelta(hours=1):
+        return now + timedelta(minutes=1)
+    return now + timedelta(minutes=10)
 
 
 class ProviderUnavailable(Exception):

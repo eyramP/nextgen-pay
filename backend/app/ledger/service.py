@@ -1,7 +1,7 @@
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import func
+from sqlalchemy import ScalarSelect, func
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -22,6 +22,7 @@ class Account:
 
 
 FEES = Account("fees", AccountKind.FEES)
+IN_TRANSIT = Account("in_transit", AccountKind.IN_TRANSIT)
 
 
 def provider_account(provider: str) -> Account:
@@ -82,14 +83,18 @@ async def record(key: str, amounts: dict[Account, int], session: AsyncSession) -
     await session.flush()
 
 
-async def merchant_balance(merchant_id: uuid.UUID, session: AsyncSession) -> int:
-    """What we owe this merchant, in pesewas"""
-    total = await session.exec(
-        select(func.coalesce(func.sum(LedgerEntry.amount), 0))
+def balance_of(merchant_id: uuid.UUID) -> ScalarSelect[int]:
+    """What we owe this merchant, in pesewas, to use inside another query"""
+    return (
+        select(-func.coalesce(func.sum(LedgerEntry.amount), 0))
         .join(LedgerAccount, col(LedgerAccount.id) == col(LedgerEntry.account_id))
         .where(LedgerAccount.code == merchant_account(merchant_id).code)
+        .scalar_subquery()
     )
-    return -int(total.one())
+
+
+async def merchant_balance(merchant_id: uuid.UUID, session: AsyncSession) -> int:
+    return int((await session.exec(select(balance_of(merchant_id)))).one())
 
 
 async def totals(session: AsyncSession) -> dict[AccountKind, int]:

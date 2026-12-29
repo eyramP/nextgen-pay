@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { payoutAccountPath, type PayoutAccountPage } from "@/lib/payouts";
+import {
+  payoutAccountPath,
+  payoutsPath,
+  type NextPayout,
+  type PayoutAccountPage,
+  type PayoutPage,
+} from "@/lib/payouts";
 import {
   canManagePayouts,
   canSeePayouts,
@@ -11,6 +17,7 @@ import {
 } from "@/lib/session";
 
 import { NoBusiness } from "../no-business";
+import { LivePayouts } from "./live-payouts";
 import { ShopAccount } from "./shop-account";
 
 export const metadata: Metadata = { title: "Payouts" };
@@ -29,7 +36,7 @@ async function Payouts() {
 
   const shops = merchants.filter(canSeePayouts);
   return (
-    <div className="flex max-w-md flex-col gap-10">
+    <div className="flex max-w-2xl flex-col gap-8">
       <h1 className="text-3xl font-extrabold tracking-tight">Payouts</h1>
       {shops.map((shop) => (
         <Shop
@@ -59,22 +66,41 @@ async function Shop({
   named: boolean;
 }) {
   const path = payoutAccountPath(shop.merchant_id);
-  const { account, banks } = await signedInGet<PayoutAccountPage>(path);
+  const payouts = payoutsPath(shop.merchant_id);
+  const [{ account, banks }, first, firstNext] = await Promise.all([
+    signedInGet<PayoutAccountPage>(path),
+    signedInGet<PayoutPage>(payouts),
+    signedInGet<NextPayout>(`${payouts}/next`),
+  ]);
   return (
-    <section className="flex flex-col gap-5">
+    <section className="flex flex-col gap-8">
       {named && (
         <h2 className="text-2xl font-extrabold tracking-tight wrap-anywhere">
           {shop.business_name}
         </h2>
       )}
-      {account || canManagePayouts(shop) ? (
-        <ShopAccount path={path} account={account} banks={banks} email={email} />
-      ) : (
-        <p>
-          There is no payout account yet. Only the owner of the business can add
-          one.
-        </p>
-      )}
+      <LivePayouts
+        path={payouts}
+        hasAccount={account !== null}
+        first={first}
+        firstNext={firstNext}
+      >
+        {account || canManagePayouts(shop) ? (
+          <div className="max-w-md">
+            <ShopAccount
+              path={path}
+              account={account}
+              banks={banks}
+              email={email}
+            />
+          </div>
+        ) : (
+          <p>
+            There is no payout account yet. Only the owner of the business can
+            add one.
+          </p>
+        )}
+      </LivePayouts>
     </section>
   );
 }

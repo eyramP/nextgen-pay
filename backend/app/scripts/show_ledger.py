@@ -12,6 +12,7 @@ from backend.app.ledger.service import totals
 LABELS = {
     AccountKind.PROVIDER: ("Held by providers", 1),
     AccountKind.MERCHANT: ("Owed to merchants", -1),
+    AccountKind.IN_TRANSIT: ("On its way out", -1),
     AccountKind.FEES: ("Our fees", -1),
 }
 

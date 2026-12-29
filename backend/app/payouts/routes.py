@@ -1,24 +1,30 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from backend.app.auth.deps import CurrentUser, DbSession
 from backend.app.auth.schema import Message
+from backend.app.core.config import settings
 from backend.app.merchants.deps import require_permission
 from backend.app.merchants.models import MerchantMember
 from backend.app.merchants.permissions import Permission
-from backend.app.payouts import service
+from backend.app.payments.schema import PaymentPage, PaymentView
+from backend.app.payments.service import list_payments
+from backend.app.payouts import payday, service
 from backend.app.payouts.institutions import BANKS
 from backend.app.payouts.schema import (
     AccountDetails,
     Bank,
     ConfirmCode,
+    NextPayout,
     PayoutAccountPage,
     PayoutAccountView,
+    PayoutPage,
+    PayoutView,
 )
 
-router = APIRouter(prefix="/merchants/{merchant_id}/payout-account", tags=["payouts"])
+router = APIRouter(prefix="/merchants/{merchant_id}", tags=["payouts"])
 
 CanView = Annotated[
     MerchantMember, Depends(require_permission(Permission.VIEW_BALANCE))
@@ -28,7 +34,7 @@ CanManage = Annotated[
 ]
 
 
-@router.get("")
+@router.get("/payout-account")
 async def get_payout_account(member: CanView, session: DbSession) -> PayoutAccountPage:
     account = await service.get_account(member.merchant_id, session)
     return PayoutAccountPage(
@@ -37,7 +43,7 @@ async def get_payout_account(member: CanView, session: DbSession) -> PayoutAccou
     )
 
 
-@router.post("/checks", status_code=status.HTTP_201_CREATED)
+@router.post("/payout-account/checks", status_code=status.HTTP_201_CREATED)
 async def look_up(
     data: AccountDetails, member: CanManage, session: DbSession
 ) -> PayoutAccountView:
@@ -48,7 +54,7 @@ async def look_up(
     return PayoutAccountView.of(draft)
 
 
-@router.post("/checks/{id}/code")
+@router.post("/payout-account/checks/{id}/code")
 async def send_code(
     id: uuid.UUID, member: CanManage, user: CurrentUser, session: DbSession
 ) -> Message:
@@ -56,7 +62,7 @@ async def send_code(
     return Message(message="We sent you a code")
 
 
-@router.post("/checks/{id}/confirm")
+@router.post("/payout-account/checks/{id}/confirm")
 async def confirm(
     id: uuid.UUID, data: ConfirmCode, member: CanManage, session: DbSession
 ) -> PayoutAccountView:
@@ -64,3 +70,46 @@ async def confirm(
         member.merchant_id, id, member.user_id, data.code, session
     )
     return PayoutAccountView.of(account)
+
+
+Limit = Annotated[int, Query(ge=1, le=100)]
+
+
+@router.get("/payouts")
+async def list_payouts(
+    member: CanView,
+    session: DbSession,
+    limit: Limit = 25,
+    before: uuid.UUID | None = None,
+) -> PayoutPage:
+    payouts, next = await payday.list_payouts(
+        member.merchant_id, limit, before, session
+    )
+    return PayoutPage(payouts=[PayoutView.of(*p) for p in payouts], next=next)
+
+
+@router.get("/payouts/next")
+async def get_next_payout(member: CanView, session: DbSession) -> NextPayout:
+    day, amount = await payday.next_payout(member.merchant_id, session)
+    return NextPayout(day=day, amount=amount, smallest=settings.SMALLEST_PAYOUT)
+
+
+@router.get("/payouts/{payout_id}/payments")
+async def list_payout_payments(
+    payout_id: uuid.UUID,
+    member: CanView,
+    session: DbSession,
+    limit: Limit = 25,
+    before: uuid.UUID | None = None,
+) -> PaymentPage:
+    """The payments that a payout covers"""
+    await payday.get_payout(member.merchant_id, payout_id, session)
+    payments, next = await list_payments(
+        member.merchant_id, limit, before, None, None, session, payout_id
+    )
+    return PaymentPage(
+        payments=[
+            PaymentView.model_validate(p, from_attributes=True) for p in payments
+        ],
+        next=next,
+    )

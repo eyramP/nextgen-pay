@@ -15,6 +15,7 @@ class AccountKind(str, Enum):
     PROVIDER = "provider"  # money a payment provider holds for us
     MERCHANT = "merchant"  # money we owe a merchant
     FEES = "fees"  # what we earned
+    IN_TRANSIT = "in_transit"  # payouts a provider has not confirmed yet
 
 
 class LedgerAccount(SQLModel, table=True):

@@ -21,6 +21,7 @@ git tag `bank-final`; it uses a separate database.
 | `backend/app/merchants` | Businesses, their teams and what each role may do |
 | `backend/app/ledger` | The record of every pesewa. `make ledger` shows whether it balances |
 | `backend/app/payments` | Payments, and the simulator that stands in for the mobile money networks and the card company |
+| `backend/app/payouts` | Sending shops their money, and the simulator that stands in for the companies that do it |
 | `backend/app/staff` | Access for our own staff |
 | `backend/app/core` | Settings, database, email, limits and background tasks |
 | `web` | The Next.js app |
@@ -51,6 +52,33 @@ nowhere to type a number:
 | Visa ending `0002` | Declined |
 | Mastercard ending `9995` | Too little money |
 | None within two minutes | Fails |
+
+## Trying payouts
+
+Shops are paid at 7:00 am, Ghana time, on working days, for everything up to midnight. Add an account
+under **Payouts**, take a payment of more than GHS 10, then run `make payday` to send the next payouts
+at once. Payouts are simulated too. The end of the account number decides what happens:
+
+| Number ends in | What happens |
+|---|---|
+| `0001` | The account can't receive it, and the money goes back to the balance |
+| `0002` | Something goes wrong at the company, and the money goes back too |
+| `0004` | Arrives after a minute |
+| `0005` | The company's reply is lost, but the money arrives |
+| `0006` | Never reaches the company, goes back after about a minute |
+| `0007` | No clear answer, so it stays on its way |
+| `0009` | No such account, so it can't be added |
+| anything else | Arrives after a few seconds |
+
+`make holidays` lists the days without payouts. The dates for 2027 are what to expect, not the
+government's own list. Correct them when it announces them:
+
+```bash
+make holidays args="add 2027-03-11 Shaqq Day"
+make holidays args="remove 2027-03-10"
+```
+
+An error is logged from 1 December while the next year has none.
 
 ## Trying it on a phone
 

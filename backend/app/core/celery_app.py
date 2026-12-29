@@ -48,7 +48,18 @@ celery_app.conf.beat_schedule = {
         "schedule": 5.0,
         # Skipped when the workers are busy, rather than piling up
         "options": {"expires": 5},
-    }
+    },
+    # Looks at the clock itself, so payouts still go out after a late start
+    "pay-shops": {
+        "task": "pay_shops",
+        "schedule": 60.0,
+        "options": {"expires": 60},
+    },
+    "check-sent-payouts": {
+        "task": "check_sent_payouts",
+        "schedule": 10.0,
+        "options": {"expires": 10},
+    },
 }
 
 # Task arguments hold OTPs and ID images, so keep them out of events and Flower
@@ -56,7 +67,11 @@ celery_app.amqp.argsrepr_maxsize = 1
 celery_app.amqp.kwargsrepr_maxsize = 1
 
 celery_app.autodiscover_tasks(
-    packages=["backend.app.core.tasks", "backend.app.payments"],
+    packages=[
+        "backend.app.core.tasks",
+        "backend.app.payments",
+        "backend.app.payouts",
+    ],
     related_name="tasks",
     force=True,
 )

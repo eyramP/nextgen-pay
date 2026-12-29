@@ -2,7 +2,14 @@ import uuid
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import BigInteger, CheckConstraint, Index, UniqueConstraint, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects import postgresql as pg
 from sqlmodel import Column, Field, SQLModel
 
@@ -94,6 +101,17 @@ class Payment(SQLModel, table=True):
             "request_id",
             postgresql_where=text("request_id is not null"),
         ),
+        Index(
+            "ix_payment_payout_id",
+            "payout_id",
+            postgresql_where=text("payout_id is not null"),
+        ),
+        Index(
+            "ix_payment_not_paid_out",
+            "merchant_id",
+            "completed_at",
+            postgresql_where=text("status = 'PAID' and payout_id is null"),
+        ),
         # Not for paid ones too: money that did arrive twice must still be saved
         Index(
             "payment_one_attempt_at_a_time",
@@ -111,6 +129,13 @@ class Payment(SQLModel, table=True):
     )
     # When it pays a request for an exact amount
     request_id: uuid.UUID | None = Field(default=None, foreign_key="amountrequest.id")
+    # The first payout after it was paid. Set before that payout itself is saved
+    payout_id: uuid.UUID | None = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("payout.id", deferrable=True, initially="DEFERRED")
+        ),
+    )
     # Which address a customer paid from, scrambled. Empty when the shop asked
     visitor: str | None = Field(default=None, max_length=64)
     idempotency_key: str = Field(max_length=100)

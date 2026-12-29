@@ -1,8 +1,8 @@
 import asyncio
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
-from sqlalchemy import Date, and_, cast, func, tuple_
+from sqlalchemy import Date, ScalarSelect, and_, cast, func, tuple_
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -19,10 +19,12 @@ from backend.app.payments.limits import check_limits
 from backend.app.payments.models import FailureReason, Payment, PaymentStatus
 from backend.app.payments.periods import Period, day_range, month_range, period_range
 from backend.app.payments.providers import (
+    NOT_SENT_AFTER,
     ChargeResult,
     ChargeStatus,
     ProviderUnavailable,
     get_provider,
+    next_check,
 )
 from backend.app.payments.requests import check_open
 from backend.app.payments.schema import PaymentRequest
@@ -31,24 +33,11 @@ from backend.app.payments.simulator import SIMULATOR
 logger = get_logger()
 
 PROVIDER_TIMEOUT_SECONDS = 10
-# A payment the provider still does not know after this long never reached it.
-# Must be well over the timeout above
-NOT_SENT_AFTER = timedelta(minutes=1)
 CHECK_BATCH = 50
 CHECKS_AT_ONCE = 5
 HOME_PAYMENTS = 10
 # When it finished, or started while it is still waiting
 MOMENT = func.coalesce(Payment.completed_at, Payment.created_at)
-
-
-def _next_check(created_at: datetime, now: datetime) -> datetime:
-    """Often at first, then less, but never giving up"""
-    age = now - created_at
-    if age < timedelta(minutes=5):
-        return now + timedelta(seconds=5)
-    if age < timedelta(hours=1):
-        return now + timedelta(minutes=1)
-    return now + timedelta(minutes=10)
 
 
 async def request_payment(
@@ -106,7 +95,7 @@ async def request_payment(
         fee=percentage_fee(data.amount, merchant.fee_bps),
         provider=SIMULATOR,
         created_at=now,
-        next_check_at=_next_check(now, now),
+        next_check_at=next_check(now, now),
         **data.model_dump(),
     )
     session.add(payment)
@@ -244,7 +233,7 @@ async def check_pending_payments() -> int:
             await session.exec(
                 update(Payment)
                 .where(col(Payment.id) == id)
-                .values(next_check_at=_next_check(created_at, now))
+                .values(next_check_at=next_check(created_at, now))
             )
         await session.commit()
 
@@ -339,6 +328,7 @@ async def list_payments(
     period: Period | None,
     status: PaymentStatus | None,
     session: AsyncSession,
+    payout_id: uuid.UUID | None = None,
 ) -> tuple[list[Payment], uuid.UUID | None]:
     """Newest first. Also returns where the next page starts, if there is one.
 
@@ -353,6 +343,8 @@ async def list_payments(
         query = query.where(MOMENT >= start, MOMENT < end)
     if status:
         query = query.where(Payment.status == status)
+    if payout_id:
+        query = query.where(Payment.payout_id == payout_id)
     if before:
         last = await get_payment(merchant_id, before, session)
         query = query.where(newest_first < tuple_(last.created_at, last.id))
@@ -362,3 +354,42 @@ async def list_payments(
     found = list((await session.exec(query)).all())
     page = found[:limit]
     return page, page[-1].id if len(found) > limit else None
+
+
+def not_paid_out(
+    merchant_id: uuid.UUID, since: datetime | None = None
+) -> ScalarSelect[int]:
+    """The shop's share of paid payments that no payout covers yet"""
+    query = select(func.coalesce(func.sum(Payment.amount - Payment.fee), 0)).where(
+        Payment.merchant_id == merchant_id,
+        Payment.status == PaymentStatus.PAID,
+        col(Payment.payout_id).is_(None),
+    )
+    if since:
+        query = query.where(col(Payment.completed_at) >= since)
+    return query.scalar_subquery()
+
+
+async def add_to_payout(
+    merchant_id: uuid.UUID, payout_id: uuid.UUID, until: datetime, session: AsyncSession
+) -> tuple[int, int]:
+    """Mark what a payout covers. Returns the total customers paid, and our fees."""
+    await session.exec(
+        update(Payment)
+        .where(
+            col(Payment.merchant_id) == merchant_id,
+            col(Payment.status) == PaymentStatus.PAID,
+            col(Payment.payout_id).is_(None),
+            col(Payment.completed_at) < until,
+        )
+        .values(payout_id=payout_id)
+        .execution_options(synchronize_session=False)
+    )
+    sums = await session.exec(
+        select(
+            func.coalesce(func.sum(Payment.amount), 0),
+            func.coalesce(func.sum(Payment.fee), 0),
+        ).where(Payment.payout_id == payout_id)
+    )
+    sales, fees = sums.one()
+    return int(sales), int(fees)
