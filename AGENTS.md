@@ -22,3 +22,18 @@
   colour names and `teal-50` to `teal-900` there, never new hex values. Text on white needs
   `teal-500` or darker. Days fill in like a susu card. Light and dark mode follow the device.
 - **Done** means `make test` and `make lint` pass, and the screens were tried in a browser.
+
+## This project's own checks
+
+Run these after the code reviews, before asking to commit:
+
+- **Money**: `make ledger` balances after trying the change, and new money code has tests for repeated
+  requests and many at once.
+- **Migrations**: upgrade works on a database that already has data, and downgrade works.
+- **Access**: another merchant's data gives a 404, and every role was tested.
+- **Simulated** payments are labelled on every screen that shows them.
+- **Screens** work on a phone and by keyboard, in light and dark mode, with loading, empty and error
+  states.
+
+Money, sign-in and personal data changes get every review, however small. Specs and tickets live in
+`.scratch/<feature>/` and are committed with the work.
