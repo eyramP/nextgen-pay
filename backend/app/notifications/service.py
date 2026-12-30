@@ -54,6 +54,7 @@ class Event(str, Enum):
     PAYOUT_SENT = "payout_sent"
     PAYOUT_FAILED = "payout_failed"
     PAYOUT_WAITING = "payout_waiting"
+    PAYOUT_REFUSED = "payout_refused"
     ACCOUNT_CHANGED = "account_changed"
     REFUND_FAILED = "refund_failed"
     SHOP_PAUSED = "shop_paused"
@@ -92,6 +93,12 @@ NEWS = {
         "We check large payouts before we send them.",
         "/dashboard/payouts",
     ),
+    Event.PAYOUT_REFUSED: News(
+        Kind.PAYOUT_PROBLEM,
+        "Your payout of {amount} wasn't sent",
+        "The money is back in your balance, and your payouts are paused.",
+        "/dashboard/payouts",
+    ),
     Event.ACCOUNT_CHANGED: News(
         Kind.ACCOUNT_CHANGED,
         "Your payout account was changed",
@@ -126,6 +133,7 @@ NEWS = {
 PROBLEMS = [
     Event.PAYOUT_FAILED,
     Event.PAYOUT_WAITING,
+    Event.PAYOUT_REFUSED,
     Event.REFUND_FAILED,
     Event.ACCOUNT_CHANGED,
     Event.SHOP_PAUSED,

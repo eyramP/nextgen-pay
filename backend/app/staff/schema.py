@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.app.auth.models import AccountStatus, StaffRole
 from backend.app.core.phone import HiddenPhone
@@ -111,10 +111,13 @@ class Reason(BaseModel):
     reason: Annotated[str, Lines, Field(min_length=3, max_length=500)]
 
 
-class NewPause(Reason):
-    level: Literal["payouts", "all"]
+class WhyStopped(Reason):
     # Then the shop never hears the reason
     about_fraud: bool
+
+
+class NewPause(WhyStopped):
+    level: Literal["payouts", "all"]
 
 
 class StaffPause(BaseModel):
@@ -122,6 +125,8 @@ class StaffPause(BaseModel):
     reason: str | None
     about_fraud: bool
     at: datetime | None
+    # By refusing a payout
+    by_check: bool
 
 
 class ChangeView(BaseModel):
@@ -143,7 +148,52 @@ class ChangeView(BaseModel):
     closed_at: datetime | None
 
 
+class PayoutApprove(Code):
+    # The one they saw. Another one has to be checked again
+    account_id: uuid.UUID
+
+
+class AccountToPay(PayoutAccountView):
+    since: datetime
+    # It could not receive an earlier payout
+    stopped: bool
+    # When another one takes over
+    changes_at: datetime | None
+
+
+class UsualPayouts(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    count: int
+    average: int
+    largest: int
+
+
+class PayoutToCheck(BaseModel):
+    id: uuid.UUID
+    shop: ShopName
+    # Pesewas: amount = sales - fees - refunds - held_back + released + left_over
+    amount: int
+    sales: int
+    fees: int
+    refunds: int
+    held_back: int
+    released: int
+    left_over: int
+    created_at: datetime
+    # In use now, which is where it goes
+    account: AccountToPay | None
+    usual: UsualPayouts
+    paused: bool
+    # How many of us have to approve it, and who did
+    checks_needed: int
+    approved_by: list[str]
+    approved_by_me: bool
+
+
 class ToDo(BaseModel):
+    # Large ones that wait for a check, oldest first
+    payouts: list[PayoutToCheck]
     # For this person to answer, oldest first
     waiting: list[ChangeView]
     # What they asked for themselves, newest first

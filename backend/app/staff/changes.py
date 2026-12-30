@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import timedelta
 
+from sqlalchemy import ColumnElement, and_, false, not_, true
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -18,18 +19,43 @@ from backend.app.core.errors import api_error
 from backend.app.merchants import pausing
 from backend.app.merchants.models import Merchant, Paused
 from backend.app.merchants.service import find_merchants, lock_merchant
+from backend.app.payouts.checking import CHECKERS, forget_approvals
 from backend.app.staff.activity import record, without_private_parts
 from backend.app.staff.models import ChangeKind, ChangeStatus, Event, StaffChange
-from backend.app.staff.schema import ChangeView, ShopName, ToDo
+from backend.app.staff.schema import ChangeView, ShopName
 from backend.app.staff.service import lock_people, use_code
 
 LASTS = timedelta(days=7)
 MOST_WAITING = 100
 MOST_OF_MINE = 20
 
-# Who may ask for it, and so also approve it when a colleague asked
-ROLES = {ChangeKind.CONTINUE: {StaffRole.COMPLIANCE, StaffRole.ADMIN}}
 IN_LOG = {ChangeKind.CONTINUE: "Let the shop continue"}
+
+
+def _roles(kind: ChangeKind, shop: Merchant) -> set[StaffRole]:
+    """Who may ask for it, and so also approve it when a colleague asked"""
+    by_check = {StaffRole.FINANCE} if shop.pause_by_check else set()
+    return {
+        ChangeKind.CONTINUE: {StaffRole.COMPLIANCE, StaffRole.ADMIN} | by_check,
+    }[kind]
+
+
+def _may(user: User) -> ColumnElement[bool]:
+    """The same for a query: which requests are up to them"""
+    if user.staff_role in (StaffRole.COMPLIANCE, StaffRole.ADMIN):
+        return true()
+    if user.staff_role == StaffRole.FINANCE:
+        shops = select(Merchant.id).where(col(Merchant.pause_by_check))
+        return and_(
+            col(StaffChange.kind) == ChangeKind.CONTINUE.value,
+            col(StaffChange.merchant_id).in_(shops),
+        )
+    return false()
+
+
+def _check_role(user: User, kind: ChangeKind, shop: Merchant) -> None:
+    if user.staff_role not in _roles(kind, shop):
+        raise api_error(403, "Your role does not allow this")
 
 
 def _now(kind: ChangeKind, shop: Merchant) -> dict:
@@ -50,7 +76,7 @@ def _status(change: StaffChange, asker: User, shop: Merchant) -> ChangeStatus:
     kind = ChangeKind(change.kind)
     if (
         utc_now() >= change.created_at + LASTS
-        or asker.staff_role not in ROLES[kind]
+        or asker.staff_role not in _roles(kind, shop)
         or change.old != _now(kind, shop)
     ):
         return ChangeStatus.ENDED
@@ -78,6 +104,7 @@ async def ask_to_continue(
     user: User, shop_id: uuid.UUID, reason: str, session: AsyncSession
 ) -> Merchant:
     shop = await lock_merchant(shop_id, session)
+    _check_role(user, ChangeKind.CONTINUE, shop)
     if shop.paused == Paused.NOTHING:
         raise api_error(409, "This shop isn't paused", "Reload the page to see it")
     await _ask(
@@ -138,11 +165,11 @@ async def _open_for_answer(
     """Checks everything again, with all of it locked. Always the shop first, then the
     people, so nobody waits for each other"""
     change = await _find(change_id, session)
-    roles = ROLES[ChangeKind(change.kind)]
-    if user.staff_role not in roles:
-        raise api_error(403, "Your role does not allow this")
+    kind = ChangeKind(change.kind)
     shop = await lock_merchant(change.merchant_id, session)
-    people = await lock_people(user, session_id, change.asked_by, roles, session)
+    _check_role(user, kind, shop)
+    roles = _roles(kind, shop)
+    people = await lock_people(user, session_id, {change.asked_by}, roles, session)
     await session.refresh(change)
     if change.asked_by == user.id:
         raise api_error(
@@ -218,13 +245,15 @@ async def waiting_for_shop(shop: Merchant, session: AsyncSession) -> ChangeView 
     return next((v for v in views if v.status == ChangeStatus.WAITING), None)
 
 
-async def to_do(user: User, session: AsyncSession) -> ToDo:
-    kinds = [kind.value for kind, roles in ROLES.items() if user.staff_role in roles]
+async def for_person(
+    user: User, session: AsyncSession
+) -> tuple[list[ChangeView], list[ChangeView]]:
+    """What they may answer, oldest first, and what they asked for themselves"""
     waiting = await _views(
         [
             col(StaffChange.outcome).is_(None),
             StaffChange.created_at > utc_now() - LASTS,
-            col(StaffChange.kind).in_(kinds),
+            _may(user),
             StaffChange.asked_by != user.id,
         ],
         MOST_WAITING,
@@ -233,10 +262,7 @@ async def to_do(user: User, session: AsyncSession) -> ToDo:
     mine = await _views(
         [StaffChange.asked_by == user.id], MOST_OF_MINE, session, newest_first=True
     )
-    return ToDo(
-        waiting=[view for view in waiting if view.status == ChangeStatus.WAITING],
-        mine=mine,
-    )
+    return [view for view in waiting if view.status == ChangeStatus.WAITING], mine
 
 
 async def _views(
@@ -282,15 +308,17 @@ async def _views(
 
 
 async def end_those_of(user: User, session: AsyncSession) -> None:
-    """After a new role, or none. Or they would come back with the old one. Commit it
-    together with the role"""
-    kept = [kind.value for kind, roles in ROLES.items() if user.staff_role in roles]
+    """And their approvals, after a new role, or none. Or they would come back with the
+    old one. Commit it together with the role"""
+    if user.staff_role not in CHECKERS:
+        await forget_approvals(user.id, session)
     await session.exec(
         update(StaffChange)
         .where(
             col(StaffChange.asked_by) == user.id,
             col(StaffChange.outcome).is_(None),
-            col(StaffChange.kind).not_in(kept),
+            not_(_may(user)),
         )
         .values(outcome=ChangeStatus.ENDED.value, closed_at=utc_now())
+        .execution_options(synchronize_session=False)
     )

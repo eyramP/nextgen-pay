@@ -1,5 +1,5 @@
 import type { Payment } from "./payments";
-import type { PayoutAccount } from "./payouts";
+import type { Payout, PayoutAccount } from "./payouts";
 import type { Refund } from "./refunds";
 import type { Me } from "./session";
 
@@ -40,6 +40,8 @@ export const EVENTS: Record<string, string> = {
   shop_opened: "Opened a shop",
   note_added: "Added a note",
   shop_paused: "Paused a shop",
+  payout_approved: "Approved a payout",
+  payout_refused: "Refused a payout",
   change_asked: "Asked a colleague to approve",
   change_approved: "Approved a request",
   change_refused: "Refused a request",
@@ -86,6 +88,8 @@ export type Pause = {
   /** Then the shop never hears the reason */
   about_fraud: boolean;
   at: string;
+  /** By refusing a payout */
+  by_check: boolean;
 };
 
 export const PAUSED: Record<Pause["level"], string> = {
@@ -99,7 +103,7 @@ export type Change = {
   kind: "continue";
   shop: ShopName;
   /** What it replaces */
-  old: Pause;
+  old: Omit<Pause, "by_check">;
   reason: string;
   by: string;
   at: string;
@@ -111,7 +115,42 @@ export type Change = {
   closed_at: string | null;
 };
 
-export type ToDo = { waiting: Change[]; mine: Change[] };
+/** A large payout, before it is sent */
+export type PayoutToCheck = Pick<
+  Payout,
+  | "id"
+  | "amount"
+  | "sales"
+  | "fees"
+  | "refunds"
+  | "held_back"
+  | "released"
+  | "left_over"
+  | "created_at"
+> & {
+  shop: ShopName;
+  /** In use now, which is where it goes */
+  account:
+    | (PayoutAccount & {
+        since: string;
+        stopped: boolean;
+        /** When another one takes over */
+        changes_at: string | null;
+      })
+    | null;
+  /** What this shop was paid before */
+  usual: { count: number; average: number; largest: number };
+  paused: boolean;
+  checks_needed: number;
+  approved_by: string[];
+  approved_by_me: boolean;
+};
+
+export type ToDo = {
+  payouts: PayoutToCheck[];
+  waiting: Change[];
+  mine: Change[];
+};
 
 export const TO_DO_PATH = "/staff/to-do";
 

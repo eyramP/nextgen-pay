@@ -83,6 +83,18 @@ Compliance and admins can pause a shop on its page, at once and alone. They choo
 
 With new payments paused, customers read on the shop's link that it can't take payments right now.
 
+## Checking large payouts
+
+Payouts of more than GHS 20,000 wait under **To do** for finance and admins. They see how the amount is
+made up, what the shop is usually paid, and since when its account is in use.
+
+- **Approving** takes a new code from the app, and sends the money at once to the account in use. It
+  can't be taken back. Above GHS 100,000 two people have to approve.
+- When the shop's account changes, or someone who approved loses the role, it has to be approved again.
+  It can't be approved without an account that works, or while the shop's payouts are paused.
+- **Refusing** takes a reason. The money goes back to the shop's balance and its payouts are paused. The
+  owner reads the reason, unless it is about fraud.
+
 ## What needs a colleague
 
 Letting a shop continue takes two people. One asks, with a reason. Another one who may do it too finds
@@ -93,6 +105,8 @@ it under **To do**, and approves it with a new code from their app or refuses it
   since.
 - Asking, approving, refusing and taking back are in the log, with the reason. Emails, phone and account
   numbers in a reason are partly hidden there.
+
+After a refused payout, finance may also ask for and approve that the shop continues.
 
 ## Who did what
 

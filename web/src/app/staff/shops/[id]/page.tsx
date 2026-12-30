@@ -110,7 +110,8 @@ async function Shop({ params }: Pick<Props, "params">) {
         name={shop.business_name}
         path={path}
         first={{ pause: shop.pause, request: shop.request }}
-        canChange={canPause(staff_role)}
+        canPause={canPause(staff_role)}
+        canContinue={staff_role === "finance"}
       />
       <section aria-labelledby="team" className="flex flex-col gap-3">
         <h2 id="team" className="text-xl font-bold">

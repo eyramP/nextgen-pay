@@ -62,8 +62,14 @@ An owner or admin refunds a paid payment from its details. The pesewas of a refu
 In a new shop's first 30 days, 10% of each payment is held for 7 days, so the first payouts are smaller
 than the sales. **Payouts** shows how much is held and until when.
 
-Payouts of more than GHS 20,000 wait for a check, which our staff can't do yet. To try it with less, set
-`CHECK_PAYOUTS_ABOVE` to a lower amount in pesewas in `.envs/.env.local`.
+Payouts of more than GHS 20,000 wait until finance or an admin has checked them, and above GHS 100,000
+two of them have to. To try it:
+
+1. Set `CHECK_PAYOUTS_ABOVE`, and `TWO_CHECKS_ABOVE` for two people, to lower amounts in pesewas in
+   `.envs/.env.local`, and run `make build`.
+2. Take payments for more than that, and start a payout.
+3. Sign in as finance or an admin ([how to add one](staff.md)). The payout is under **To do**. Approve it
+   with a new code from the authenticator app, or refuse it with a reason.
 
 `make holidays` lists the days without payouts. The dates for 2027 are what to expect, not the
 government's own list. Correct them when it announces them:

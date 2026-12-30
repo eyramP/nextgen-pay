@@ -135,10 +135,10 @@ async def _pay_shops(
                     payout, account = started
                     payouts.append(payout)
                     if payout.status == PayoutStatus.WAITING:
-                        _notify(payout, Event.PAYOUT_WAITING)
+                        tell(payout, Event.PAYOUT_WAITING)
                         await email_owner(payout.id)
                     else:
-                        await _send(payout, account)
+                        await send(payout, account)
                 return True
             except Exception as e:
                 # One broken shop must not hold up the others
@@ -199,6 +199,7 @@ async def _start(
         # Not when the run began: a long run would make this look old, and the checks
         # would give the money back while it is still being sent
         now = utc_now()
+        waits = amount > settings.CHECK_PAYOUTS_ABOVE
         payout = Payout(
             id=id,
             merchant_id=merchant_id,
@@ -212,11 +213,10 @@ async def _start(
             released=released,
             left_over=amount
             - (covered.sales - covered.fees - covered.refunds - held_back + released),
-            status=PayoutStatus.WAITING
-            if amount > settings.CHECK_PAYOUTS_ABOVE
-            else PayoutStatus.SENDING,
+            status=PayoutStatus.WAITING if waits else PayoutStatus.SENDING,
             provider=account.provider,
             created_at=now,
+            sent_at=None if waits else now,
             next_check_at=next_check(now, now),
         )
         session.add(payout)
@@ -228,8 +228,8 @@ async def _start(
             },
             session,
         )
-        if payout.status == PayoutStatus.WAITING:
-            await _record(payout, Event.PAYOUT_WAITING, session)
+        if waits:
+            await record(payout, Event.PAYOUT_WAITING, session)
         # Before the provider is asked, so no payout can exist without a record
         await session.commit()
         return payout, account
@@ -245,7 +245,7 @@ async def _held_by_payouts(merchant_id: uuid.UUID, session: AsyncSession) -> int
     return int(held.one())
 
 
-async def _send(payout: Payout, account: PayoutAccount) -> None:
+async def send(payout: Payout, account: PayoutAccount) -> None:
     try:
         async with asyncio.timeout(PROVIDER_TIMEOUT_SECONDS):
             result = await get_provider(payout.provider).send(
@@ -296,7 +296,8 @@ async def apply_result(payout_id: uuid.UUID, result: PayoutResult) -> None:
             payout.failure_reason = result.reason or PayoutFailure.PROVIDER
         elif (
             result.state == PayoutState.UNKNOWN
-            and now - payout.created_at > NOT_SENT_AFTER
+            and payout.sent_at
+            and now - payout.sent_at > NOT_SENT_AFTER
         ):
             payout.failure_reason = PayoutFailure.NOT_SENT
         else:
@@ -320,18 +321,18 @@ async def apply_result(payout_id: uuid.UUID, result: PayoutResult) -> None:
         )
         failed = payout.status == PayoutStatus.FAILED
         event = Event.PAYOUT_FAILED if failed else Event.PAYOUT_SENT
-        await _record(payout, event, session)
+        await record(payout, event, session)
         await session.commit()
         if failed:
             due = _payout_time(await _next_payday(session))
             account, _ = await get_accounts(payout.merchant_id, session, at=due)
             changed = account is not None and account.id != payout.account_id
-    _notify(payout, event)
+    tell(payout, event)
     if failed:
         await email_owner(payout_id, account if changed else None)
 
 
-async def _record(payout: Payout, event: Event, session: AsyncSession) -> None:
+async def record(payout: Payout, event: Event, session: AsyncSession) -> None:
     await record_news(
         event,
         payout.merchant_id,
@@ -342,7 +343,7 @@ async def _record(payout: Payout, event: Event, session: AsyncSession) -> None:
     )
 
 
-def _notify(payout: Payout, event: Event) -> None:
+def tell(payout: Payout, event: Event) -> None:
     notify(
         event,
         payout.merchant_id,
@@ -371,7 +372,7 @@ async def check_sent_payouts() -> int:
     async with async_session() as session:
         due = (
             await session.exec(
-                select(Payout.id, Payout.provider, Payout.created_at)
+                select(Payout.id, Payout.provider, Payout.sent_at)
                 .where(
                     Payout.status == PayoutStatus.SENDING, Payout.next_check_at <= now
                 )
@@ -380,11 +381,11 @@ async def check_sent_payouts() -> int:
                 .with_for_update(skip_locked=True)
             )
         ).all()
-        for id, _, created_at in due:
+        for id, _, sent_at in due:
             await session.exec(
                 update(Payout)
                 .where(col(Payout.id) == id)
-                .values(next_check_at=next_check(created_at, now))
+                .values(next_check_at=next_check(sent_at, now))
             )
         await session.commit()
 
@@ -399,9 +400,9 @@ async def check_sent_payouts() -> int:
 
 
 async def under_way(provider: str, session: AsyncSession) -> dict[uuid.UUID, datetime]:
-    """Payouts we wait to hear about, and when they began"""
+    """Payouts we wait to hear about, and when they were sent"""
     rows = await session.exec(
-        select(Payout.id, Payout.created_at).where(
+        select(Payout.id, Payout.sent_at).where(
             Payout.provider == provider, Payout.status == PayoutStatus.SENDING
         )
     )

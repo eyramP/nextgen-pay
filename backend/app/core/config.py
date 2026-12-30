@@ -121,6 +121,8 @@ class Settings(BaseSettings):
     MONEY_CHECK_HOUR: int = 6
     # Larger payouts wait until one of our staff has checked them
     CHECK_PAYOUTS_ABOVE: int = 20_000_00
+    # And above this, two of them
+    TWO_CHECKS_ABOVE: int = 100_000_00
     # In a new shop's first days this share of each payment is held for a while, in case
     # customers want their money back
     HOLD_PERCENT: int = 10
@@ -143,7 +145,6 @@ class Settings(BaseSettings):
                 if name not in self.model_fields_set:
                     setattr(self, name, value)
         return self
-
 
 
 settings = Settings()

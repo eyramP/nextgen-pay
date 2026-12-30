@@ -12,6 +12,7 @@ import { PAUSED, type Pause, type ShopState } from "@/lib/staff";
 import { dateAndTime } from "@/lib/time";
 
 import { ReasonField, typedReason } from "../../reason";
+import { typedWhy, WhyFields } from "../../why";
 import { Section } from "./lists";
 
 const LEVELS: Record<Pause["level"], string> = {
@@ -24,17 +25,21 @@ export function Pausing({
   name,
   path,
   first,
-  canChange,
+  canPause,
+  canContinue,
 }: {
   name: string;
   path: string;
   first: ShopState;
-  canChange: boolean;
+  canPause: boolean;
+  /** Also finance, when refusing a payout paused it */
+  canContinue: boolean;
 }) {
   const [{ pause, request }, setState] = useState(first);
   const [open, setOpen] = useState<"pause" | "continue" | null>(null);
   const [done, setDone] = useState("");
   const message = useRef<HTMLParagraphElement>(null);
+  const mayContinue = canPause || (canContinue && Boolean(pause?.by_check));
 
   async function send(
     action: "pause" | "continue",
@@ -91,12 +96,12 @@ export function Pausing({
             {request.by} asked to let it continue. A colleague has to approve
             it.
           </p>
-          {canChange && <TextLink href="/staff">Go to To do</TextLink>}
+          {mayContinue && <TextLink href="/staff">Go to To do</TextLink>}
         </div>
       )}
-      {canChange && (
+      {(canPause || mayContinue) && (
         <div className="flex flex-wrap gap-3">
-          {pause && !request && (
+          {pause && !request && mayContinue && (
             <Button
               variant="outline"
               className="h-11 px-4"
@@ -105,7 +110,7 @@ export function Pausing({
               Ask to let it continue
             </Button>
           )}
-          {pause?.level !== "all" && (
+          {canPause && pause?.level !== "all" && (
             <Button
               variant="outline"
               className="h-11 px-4"
@@ -164,15 +169,13 @@ function PauseForm({
   further: boolean;
   onSend: (body: object) => Promise<void>;
 }) {
-  const [aboutFraud, setAboutFraud] = useState<boolean>();
   return (
     <AuthForm
       submit={further ? "Pause new payments too" : "Pause now"}
       onSend={(fields) =>
         onSend({
           level: further ? "all" : fields.level,
-          about_fraud: fields.about_fraud === "yes",
-          reason: typedReason(fields),
+          ...typedWhy(fields),
         })
       }
     >
@@ -192,35 +195,9 @@ function PauseForm({
           </div>
         </fieldset>
       )}
-      <fieldset>
-        <legend className="mb-2 text-sm font-medium">Is it about fraud?</legend>
-        <div className="grid grid-cols-2 gap-2">
-          <Choice
-            name="about_fraud"
-            value="no"
-            onChange={() => setAboutFraud(false)}
-          >
-            No
-          </Choice>
-          <Choice
-            name="about_fraud"
-            value="yes"
-            onChange={() => setAboutFraud(true)}
-          >
-            Yes
-          </Choice>
-        </div>
-      </fieldset>
-      <p role="status" className="font-medium">
-        {aboutFraud === undefined
-          ? "Your answer decides whether the owner reads the reason."
-          : aboutFraud
-            ? "Nobody in the shop reads the reason, or that it's about fraud. They only hear that it's paused."
-            : "The owner reads the reason, in an email and on their Home."}
-      </p>
-      <ReasonField
-        label="Reason"
-        hint="Leave out phone numbers, account numbers and codes."
+      <WhyFields
+        readsIt="The owner reads the reason, in an email and on their Home."
+        hears="that it's paused"
       />
     </AuthForm>
   );

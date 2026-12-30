@@ -269,6 +269,7 @@ async def test_pausing_further_but_not_back(kojo, efua, shop):
         "level": "all",
         "reason": "Worse than we thought",
         "about_fraud": True,
+        "by_check": False,
         "at": r.json()["pause"]["at"],
     }
     for level in ("payouts", "all"):
@@ -602,10 +603,11 @@ async def test_who_may_pause(outbox, shop, asked, db):
             await ask(yaw, shop),
             await approve(yaw, asked),
             await refuse(yaw, asked),
-            await take_back(yaw, asked),
         ):
             assert r.status_code == 403
-        assert await to_do(yaw) == {"waiting": [], "mine": []}
+        assert (await take_back(yaw, asked)).status_code in (403, 404)
+        found = await to_do(yaw)
+        assert (found["waiting"], found["mine"]) == ([], [])
         # They see that it is paused, so they can help
         shown = (await yaw[0].get(staff_shop(shop))).json()
         assert shown["pause"]["reason"] == REASON

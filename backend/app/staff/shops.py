@@ -49,6 +49,11 @@ from backend.app.staff.schema import (
 
 router = APIRouter(prefix="/staff/shops", tags=["staff"])
 
+# Finance only when it was refusing a payout that paused it
+CanContinue = Annotated[
+    User,
+    Depends(require_staff(StaffRole.COMPLIANCE, StaffRole.ADMIN, StaffRole.FINANCE)),
+]
 CanPause = Annotated[
     User, Depends(require_staff(StaffRole.COMPLIANCE, StaffRole.ADMIN))
 ]
@@ -170,6 +175,7 @@ async def _state(shop: Merchant, session: AsyncSession) -> ShopState:
             reason=shop.pause_reason,
             about_fraud=shop.pause_about_fraud,
             at=shop.paused_at,
+            by_check=shop.pause_by_check,
         )
         if shop.paused != Paused.NOTHING
         else None
@@ -203,7 +209,7 @@ async def pause_shop(
 
 @router.post("/{merchant_id}/continue", status_code=status.HTTP_201_CREATED)
 async def ask_to_continue(
-    merchant_id: uuid.UUID, data: Reason, user: CanPause, session: DbSession
+    merchant_id: uuid.UUID, data: Reason, user: CanContinue, session: DbSession
 ) -> ShopState:
     """A colleague has to approve it"""
     await _find(merchant_id, session)

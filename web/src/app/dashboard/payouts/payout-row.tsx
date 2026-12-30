@@ -34,7 +34,7 @@ export function PayoutRow({
     [
       "Why it waits",
       status === "waiting" &&
-        "We check large payouts before we send them. The money is set aside for you.",
+        "We check large payouts before we send them. The money is set aside for you, and goes to the account you use when we send it.",
     ],
     ["Customers paid", cedis(sales)],
     ["Our fees", cedis(-fees)],
@@ -44,7 +44,11 @@ export function PayoutRow({
     ["Came back to your balance", left_over !== 0 && cedis(left_over)],
     ["Payout", cedis(payout.amount)],
     [
-      status === "waiting" ? "Goes to" : "Sent to",
+      payout.failure_reason === "refused"
+        ? "Was meant for"
+        : status === "waiting"
+          ? "Your account when it started"
+          : "Sent to",
       `${payout.institution_name}, ${payout.number}`,
     ],
     ["Started", dateAndTime(payout.created_at)],

@@ -47,6 +47,8 @@ class Event(str, Enum):
     SHOP_OPENED = "shop_opened"
     NOTE_ADDED = "note_added"
     SHOP_PAUSED = "shop_paused"
+    PAYOUT_APPROVED = "payout_approved"
+    PAYOUT_REFUSED = "payout_refused"
     CHANGE_ASKED = "change_asked"
     CHANGE_APPROVED = "change_approved"
     CHANGE_REFUSED = "change_refused"

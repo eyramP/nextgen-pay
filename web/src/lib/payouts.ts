@@ -9,7 +9,7 @@ export type PayoutAccount = {
   starts_at: string | null;
 };
 
-export type PayoutFailure = "account" | "provider" | "not_sent";
+export type PayoutFailure = "account" | "provider" | "not_sent" | "refused";
 
 export const PAYOUT_STATUSES = {
   waiting: "Waiting for a check",
@@ -22,6 +22,7 @@ export const WHY_FAILED: Record<PayoutFailure, string> = {
   account: "The account couldn't receive the money.",
   provider: "Something went wrong at the company that sends the money.",
   not_sent: "It didn't reach the company that sends the money.",
+  refused: "We checked it and didn't send it.",
 };
 
 export type Payout = {

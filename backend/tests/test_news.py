@@ -219,6 +219,7 @@ async def test_counting_stops_at_a_hundred(ama, shop, db):
 PROBLEMS = [
     service.Event.PAYOUT_FAILED,
     service.Event.PAYOUT_WAITING,
+    service.Event.PAYOUT_REFUSED,
     service.Event.REFUND_FAILED,
     service.Event.ACCOUNT_CHANGED,
 ]

@@ -13,6 +13,7 @@ from backend.app.merchants.service import get_by_code
 from backend.app.staff import changes, log, people, sessions
 from backend.app.staff.deps import require_staff
 from backend.app.staff.models import Event
+from backend.app.staff.payouts import list_to_check
 from backend.app.staff.schema import Code, LogPage, Person, Reason, TimeLeft, ToDo
 
 router = APIRouter(prefix="/staff", tags=["staff"])
@@ -20,7 +21,9 @@ router = APIRouter(prefix="/staff", tags=["staff"])
 all_staff = Depends(require_staff(*StaffRole))
 only_admins = Depends(require_staff(StaffRole.ADMIN))
 # Which kind of request they may answer is checked with the request
-can_answer = Depends(require_staff(StaffRole.COMPLIANCE, StaffRole.ADMIN))
+can_answer = Depends(
+    require_staff(StaffRole.COMPLIANCE, StaffRole.ADMIN, StaffRole.FINANCE)
+)
 
 
 @router.get("/session", dependencies=[all_staff])
@@ -37,7 +40,8 @@ async def stay_signed_in(signed_in: CurrentSession, session: DbSession) -> TimeL
 
 @router.get("/to-do")
 async def get_to_do(user: Annotated[User, all_staff], session: DbSession) -> ToDo:
-    return await changes.to_do(user, session)
+    waiting, mine = await changes.for_person(user, session)
+    return ToDo(payouts=await list_to_check(user, session), waiting=waiting, mine=mine)
 
 
 @router.post("/changes/{change_id}/approve", dependencies=[can_answer])

@@ -25,7 +25,13 @@ logger = get_logger()
 _ORDER = [Paused.NOTHING, Paused.PAYOUTS, Paused.ALL]
 
 
-def pause(shop: Merchant, level: Paused, reason: str, about_fraud: bool) -> None:
+def pause(
+    shop: Merchant,
+    level: Paused,
+    reason: str,
+    about_fraud: bool,
+    by_check: bool = False,
+) -> None:
     """Also to go from payouts only to everything. The way back needs a second person"""
     if _ORDER.index(level) <= _ORDER.index(shop.paused):
         raise api_error(409, "This shop is already paused", "Reload the page to see it")
@@ -33,12 +39,13 @@ def pause(shop: Merchant, level: Paused, reason: str, about_fraud: bool) -> None
     shop.paused_at = utc_now()
     shop.pause_reason = reason
     shop.pause_about_fraud = about_fraud
+    shop.pause_by_check = by_check
 
 
 def let_continue(shop: Merchant) -> None:
     shop.paused = Paused.NOTHING
     shop.paused_at = shop.pause_reason = None
-    shop.pause_about_fraud = False
+    shop.pause_about_fraud = shop.pause_by_check = False
 
 
 async def save_and_tell_owner(shop: Merchant, session: AsyncSession) -> None:

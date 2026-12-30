@@ -2,6 +2,7 @@
 
 import uuid
 
+from backend.app.core.config import settings
 from backend.app.core.db import async_session
 from backend.app.core.emails import messages
 from backend.app.core.logging import get_logger
@@ -39,6 +40,11 @@ FAILED = {
         "It didn't reach the company that sends the money.",
         NEXT_WORKING_DAY,
     ),
+    PayoutFailure.REFUSED: (
+        "We checked this payout and didn't send it.",
+        "The money is back in your balance, and your payouts are paused. Do you have a "
+        f"question, or do you disagree? Write to {settings.SUPPORT_EMAIL}.",
+    ),
 }
 WAITING = (
     "We check large payouts before we send them.",
@@ -47,11 +53,13 @@ WAITING = (
 
 
 async def email_owner(
-    payout_id: uuid.UUID, next_account: PayoutAccount | None = None
+    payout_id: uuid.UUID,
+    next_account: PayoutAccount | None = None,
+    why: str | None = None,
 ) -> None:
     """After a payout failed or has to wait. The money is already saved, so an email
     that can't be sent never raises. With a different account for the next payout,
-    nothing has stopped."""
+    nothing has stopped. Why is what our staff wrote."""
     try:
         async with async_session() as session:
             payout = await session.get_one(Payout, payout_id)
@@ -66,7 +74,10 @@ async def email_owner(
         )
         # The owner still has to solve that, also while it is paused
         stopped = payout.failure_reason == PayoutFailure.ACCOUNT and not next_account
-        if failed and not stopped and merchant.paused != Paused.NOTHING:
+        refused = payout.failure_reason == PayoutFailure.REFUSED
+        if refused:
+            reason += f" Why: {why}" if why else ""
+        elif failed and not stopped and merchant.paused != Paused.NOTHING:
             what_next = (
                 "The money is back in your balance. It stays there while your payouts "
                 "are paused."

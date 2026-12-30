@@ -1,9 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { useState } from "react";
 
 import { AuthForm } from "@/components/auth-form";
 import { Dialog } from "@/components/dialog";
@@ -12,6 +10,8 @@ import { postSignedIn } from "@/lib/api";
 import { PAUSED, staffShopPath, type Change } from "@/lib/staff";
 import { dateAndTime } from "@/lib/time";
 
+import { useDone } from "./done";
+import { Fact } from "./fact";
 import { NewCodeField } from "./new-code";
 import { ReasonField, typedReason } from "./reason";
 
@@ -22,34 +22,6 @@ const STATUS: Record<Change["status"], string> = {
   taken_back: "You took it back",
   ended: "Ended without an answer",
 };
-
-/** Says what was done, once the buttons that did it are gone */
-function useDone() {
-  const router = useRouter();
-  const [done, setDone] = useState("");
-  const message = useRef<HTMLParagraphElement>(null);
-  return {
-    clear: () => setDone(""),
-    say: (text: string, first?: () => void) => {
-      flushSync(() => {
-        first?.();
-        setDone(text);
-      });
-      message.current?.focus();
-      router.refresh();
-    },
-    line: (
-      <p
-        ref={message}
-        role="status"
-        tabIndex={-1}
-        className="font-medium outline-none empty:hidden"
-      >
-        {done}
-      </p>
-    ),
-  };
-}
 
 /** What colleagues asked for, for this person to answer */
 export function Waiting({ changes }: { changes: Change[] }) {
@@ -240,15 +212,6 @@ function Asked({
       <p className="text-sm text-muted-foreground wrap-anywhere">
         {by}, <time dateTime={at}>{dateAndTime(at)}</time>
       </p>
-    </div>
-  );
-}
-
-function Fact({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-sm text-muted-foreground wrap-anywhere">{name}</dt>
-      <dd className="whitespace-pre-line wrap-anywhere">{children}</dd>
     </div>
   );
 }

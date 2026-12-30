@@ -85,6 +85,7 @@ class PayoutFailure(str, Enum):
     ACCOUNT = "account"  # the account can't receive it
     PROVIDER = "provider"  # something went wrong on their side
     NOT_SENT = "not_sent"  # the provider never got it
+    REFUSED = "refused"  # by our staff, so it was never sent
 
 
 class Payout(SQLModel, table=True):
@@ -134,9 +135,26 @@ class Payout(SQLModel, table=True):
     completed_at: datetime | None = Field(
         default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
     )
+    # When the provider was asked. A large one can wait for days before that
+    sent_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
     # When to ask the provider again, while it is on its way
     next_check_at: datetime = Field(
         sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
+    )
+
+
+class PayoutApproval(SQLModel, table=True):
+    """One of our staff checked a large payout, to be sent to this account"""
+
+    payout_id: uuid.UUID = Field(foreign_key="payout.id", primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="user.id", primary_key=True)
+    # Another account needs new approvals
+    account_id: uuid.UUID = Field(foreign_key="payoutaccount.id", primary_key=True)
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),
     )
 
 

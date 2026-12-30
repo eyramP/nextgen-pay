@@ -60,6 +60,10 @@ class Merchant(SQLModel, table=True):
     pause_about_fraud: bool = Field(
         default=False, sa_column_kwargs={"server_default": "false"}
     )
+    # By refusing a payout. Then finance may let it continue, too
+    pause_by_check: bool = Field(
+        default=False, sa_column_kwargs={"server_default": "false"}
+    )
     created_at: datetime = Field(
         default_factory=utc_now,
         sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),

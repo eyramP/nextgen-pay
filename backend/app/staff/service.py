@@ -123,14 +123,14 @@ async def _refuse(user: User, session: AsyncSession, status: int = 401) -> None:
 async def lock_people(
     me: User,
     session_id: uuid.UUID,
-    colleague_id: uuid.UUID,
+    colleagues: set[uuid.UUID],
     roles: set[StaffRole],
     session: AsyncSession,
 ) -> dict[uuid.UUID, User]:
-    """Both, always in the same order, so two of us can't wait for each other"""
+    """All of them, always in the same order, so nobody waits for each other"""
     result = await session.exec(
         select(User)
-        .where(col(User.id).in_([me.id, colleague_id]))
+        .where(col(User.id).in_({me.id, *colleagues}))
         .order_by(col(User.id))
         .with_for_update()
         .execution_options(populate_existing=True)

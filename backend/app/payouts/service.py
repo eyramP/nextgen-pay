@@ -39,30 +39,44 @@ async def get_accounts(
     A change takes over by itself when its time comes. The old one is only marked as
     ended when the owner makes the next change.
     """
-    in_use, change = await _get_saved(merchant_id, session)
-    if change and change.starts_at <= (at or utc_now()):
-        return change, None
-    return in_use, change
+    return (await find_accounts({merchant_id}, session, at))[merchant_id]
+
+
+async def find_accounts(
+    merchant_ids: set[uuid.UUID], session: AsyncSession, at: datetime | None = None
+) -> dict[uuid.UUID, tuple[PayoutAccount | None, PayoutAccount | None]]:
+    """The same for several shops"""
+    found = await _find_saved(merchant_ids, session)
+    for merchant_id, (_, change) in found.items():
+        if change and change.starts_at <= (at or utc_now()):
+            found[merchant_id] = change, None
+    return found
 
 
 async def _get_saved(
     merchant_id: uuid.UUID, session: AsyncSession
 ) -> tuple[PayoutAccount | None, PayoutAccount | None]:
+    return (await _find_saved({merchant_id}, session))[merchant_id]
+
+
+async def _find_saved(
+    merchant_ids: set[uuid.UUID], session: AsyncSession
+) -> dict[uuid.UUID, tuple[PayoutAccount | None, PayoutAccount | None]]:
     """Without looking at the time. The database allows one of each."""
     accounts = (
         await session.exec(
             select(PayoutAccount)
             .where(
-                PayoutAccount.merchant_id == merchant_id,
+                col(PayoutAccount.merchant_id).in_(merchant_ids),
                 col(PayoutAccount.confirmed_at).is_not(None),
                 col(PayoutAccount.ended_at).is_(None),
             )
             .execution_options(populate_existing=True)
         )
     ).all()
-    in_use = next((a for a in accounts if a.starts_at is None), None)
-    change = next((a for a in accounts if a.starts_at), None)
-    return in_use, change
+    in_use = {a.merchant_id: a for a in accounts if a.starts_at is None}
+    changes = {a.merchant_id: a for a in accounts if a.starts_at}
+    return {id: (in_use.get(id), changes.get(id)) for id in merchant_ids}
 
 
 async def _check_is_different(

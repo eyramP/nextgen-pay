@@ -48,7 +48,7 @@ async def reset_colleague(
             409, "You can't reset your own authenticator", "Ask another admin"
         )
     people = await service.lock_people(
-        admin, session_id, colleague_id, {StaffRole.ADMIN}, session
+        admin, session_id, {colleague_id}, {StaffRole.ADMIN}, session
     )
     colleague = people.get(colleague_id)
     if colleague is None or colleague.staff_role is None:
