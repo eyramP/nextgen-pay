@@ -65,6 +65,7 @@ class Event(str, Enum):
     # With the command on the server. Admins ask each other
     STAFF_ADDED = "staff_added"
     ROLE_CHANGED = "role_changed"
+    PRACTICE_SHOP_FILLED = "practice_shop_filled"
 
 
 class Activity(SQLModel, table=True):

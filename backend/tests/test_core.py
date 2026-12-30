@@ -44,6 +44,7 @@ def test_weak_keys_are_refused(key):
         "scripts.pay_now",
         "scripts.reset_authenticator",
         "scripts.show_ledger",
+        "scripts.practice_shop",
     ],
 )
 def test_it_starts_by_itself(module):

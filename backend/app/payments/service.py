@@ -172,20 +172,7 @@ async def apply_result(
             )
         else:
             # Also when we had marked it failed: the money did arrive
-            payment.status = PaymentStatus.PAID
-            payment.failure_reason = None
-            payment.completed_at = utc_now()
-            await _hold_for_new_shop(payment, session)
-            await ledger.record(
-                f"payment:{payment.id}",
-                {
-                    ledger.provider_account(payment.provider): payment.amount,
-                    ledger.merchant_account(payment.merchant_id): payment.fee
-                    - payment.amount,
-                    ledger.FEES: -payment.fee,
-                },
-                session,
-            )
+            await save_paid(payment, utc_now(), session)
             if payment.request_id:
                 await _report_paid_twice(payment, session)
             await record_news(
@@ -213,6 +200,26 @@ async def apply_result(
     if payment.status != before:
         _tell(payment)
     return payment
+
+
+async def save_paid(payment: Payment, at: datetime, session: AsyncSession) -> None:
+    """The money arrived at this moment. The caller commits it.
+
+    Only for apply_result, and for the practice shop, whose payments are in the past.
+    """
+    payment.status = PaymentStatus.PAID
+    payment.failure_reason = None
+    payment.completed_at = at
+    await _hold_for_new_shop(payment, session)
+    await ledger.record(
+        f"payment:{payment.id}",
+        {
+            ledger.provider_account(payment.provider): payment.amount,
+            ledger.merchant_account(payment.merchant_id): payment.fee - payment.amount,
+            ledger.FEES: -payment.fee,
+        },
+        session,
+    )
 
 
 def _tell(payment: Payment) -> None:

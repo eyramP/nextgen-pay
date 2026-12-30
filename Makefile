@@ -1,6 +1,6 @@
 COMPOSE = docker compose -f local.yml
 
-.PHONY: build phone down logs test lint migrations migrate db ledger payday holidays staff
+.PHONY: build phone down logs test lint migrations migrate db ledger payday practice holidays staff
 
 # Start everything: http://localhost:3000, emails at http://localhost:8025
 # The web container goes first, or it would keep its old packages
@@ -43,6 +43,10 @@ ledger:
 # For demos: send the next payouts at once, with today's money too
 payday:
 	$(COMPOSE) exec api python -m backend.app.scripts.pay_now
+
+# For demos: a shop with simulated sales, a large payout and a business to check
+practice:
+	$(COMPOSE) exec api python -m backend.app.scripts.practice_shop
 
 # Days without payouts. make holidays args="add 2027-03-10 Shaqq Day", or "remove 2027-03-10"
 holidays:

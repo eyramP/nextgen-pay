@@ -70,7 +70,7 @@ async def pay_if_due() -> int:
         if await first_workday(today, session) != today:
             return 0
         started, all_done = await _pay_shops(
-            today, day_range(today)[0], _payout_time(today)
+            today, day_range(today)[0], payout_time(today)
         )
         if all_done:
             session.add(Payday(day=today))
@@ -91,11 +91,11 @@ async def pay_now() -> list[Payout]:
         raise RuntimeError("Not in production")
     async with async_session() as session:
         day = await _next_payday(session)
-    started, _ = await _pay_shops(None, utc_now(), _payout_time(day))
+    started, _ = await _pay_shops(None, utc_now(), payout_time(day))
     return started
 
 
-def _payout_time(day: date) -> datetime:
+def payout_time(day: date) -> datetime:
     return day_range(day)[0] + timedelta(hours=settings.PAYOUT_HOUR)
 
 
@@ -151,88 +151,102 @@ async def _pay_shops(
 async def _start(
     merchant_id: uuid.UUID, payday: date | None, until: datetime, due: datetime
 ) -> tuple[Payout, PayoutAccount] | None:
-    """Take what is ready out of the balance, if it is enough, and save the payout"""
     async with async_session() as session:
-        shop = await lock_merchant(merchant_id, session)
-        if shop.paused != Paused.NOTHING:
-            return None  # its money stays in the balance for a later payout
-        account, _ = await get_accounts(merchant_id, session, at=due)
-        if account is None or account.stopped_at:
-            return None
-        if (
-            await ledger.merchant_balance(merchant_id, session)
-            < settings.SMALLEST_PAYOUT
-        ):
-            return None
-        if (
-            payday
-            and (
-                await session.exec(
-                    select(Payout.id).where(
-                        Payout.merchant_id == merchant_id, Payout.payday == payday
-                    )
-                )
-            ).first()
-        ):
-            return None
+        started = await take_out(merchant_id, payday, until, due, session)
+        if started:
+            # Before the provider is asked, so no payout can exist without a record
+            await session.commit()
+        return started
 
-        id = uuid.uuid4()
-        covered = await payments.add_to_payout(merchant_id, id, until, due, session)
-        # A refund can lower an earlier hold, and one that failed raises it again
-        freed = await _held_by_payouts(merchant_id, session) - covered.still_held
-        released = max(freed, 0)
-        held_back = covered.held_back + max(-freed, 0)
-        # The rest of the balance is newer payments and what is held.
-        # Read together, so one that is paid at this moment is in both or in neither
-        balance, for_later = (
+
+async def take_out(
+    merchant_id: uuid.UUID,
+    payday: date | None,
+    until: datetime,
+    due: datetime,
+    session: AsyncSession,
+    at: datetime | None = None,
+) -> tuple[Payout, PayoutAccount] | None:
+    """Take what is ready out of the balance, if it is enough.
+
+    The caller commits it, but nothing at all when there is no payout. It starts now,
+    unless a demo says when.
+    """
+    shop = await lock_merchant(merchant_id, session)
+    if shop.paused != Paused.NOTHING:
+        return None  # its money stays in the balance for a later payout
+    account, _ = await get_accounts(merchant_id, session, at=due)
+    if account is None or account.stopped_at:
+        return None
+    if await ledger.merchant_balance(merchant_id, session) < settings.SMALLEST_PAYOUT:
+        return None
+    if (
+        payday
+        and (
             await session.exec(
-                select(
-                    ledger.balance_of(merchant_id),
-                    payments.not_for_payout(merchant_id, due),
+                select(Payout.id).where(
+                    Payout.merchant_id == merchant_id, Payout.payday == payday
                 )
             )
-        ).one()
-        amount = int(balance) - int(for_later)
-        if amount < settings.SMALLEST_PAYOUT:
-            return None  # nothing is saved, so its payments wait too
+        ).first()
+    ):
+        return None
 
-        # Not when the run began: a long run would make this look old, and the checks
-        # would give the money back while it is still being sent
-        now = utc_now()
-        waits = amount > settings.CHECK_PAYOUTS_ABOVE
-        payout = Payout(
-            id=id,
-            merchant_id=merchant_id,
-            account_id=account.id,
-            payday=payday,
-            amount=amount,
-            sales=covered.sales,
-            fees=covered.fees,
-            refunds=covered.refunds,
-            held_back=held_back,
-            released=released,
-            left_over=amount
-            - (covered.sales - covered.fees - covered.refunds - held_back + released),
-            status=PayoutStatus.WAITING if waits else PayoutStatus.SENDING,
-            provider=account.provider,
-            created_at=now,
-            sent_at=None if waits else now,
-            next_check_at=next_check(now, now),
+    id = uuid.uuid4()
+    covered = await payments.add_to_payout(merchant_id, id, until, due, session)
+    # A refund can lower an earlier hold, and one that failed raises it again
+    freed = await _held_by_payouts(merchant_id, session) - covered.still_held
+    released = max(freed, 0)
+    held_back = covered.held_back + max(-freed, 0)
+    # The rest of the balance is newer payments and what is held.
+    # Read together, so one that is paid at this moment is in both or in neither
+    balance, for_later = (
+        await session.exec(
+            select(
+                ledger.balance_of(merchant_id),
+                payments.not_for_payout(merchant_id, due),
+            )
         )
-        session.add(payout)
-        await ledger.record(
-            f"payout:{id}",
-            {
-                ledger.merchant_account(merchant_id): amount,
-                ledger.IN_TRANSIT: -amount,
-            },
-            session,
-        )
-        if waits:
-            await record(payout, Event.PAYOUT_WAITING, session)
-        # Before the provider is asked, so no payout can exist without a record
-        await session.commit()
-        return payout, account
+    ).one()
+    amount = int(balance) - int(for_later)
+    if amount < settings.SMALLEST_PAYOUT:
+        return None  # nothing is saved, so its payments wait too
+
+    # Not when the run began: a long run would make this look old, and the checks
+    # would give the money back while it is still being sent
+    now = at or utc_now()
+    waits = amount > settings.CHECK_PAYOUTS_ABOVE
+    payout = Payout(
+        id=id,
+        merchant_id=merchant_id,
+        account_id=account.id,
+        payday=payday,
+        amount=amount,
+        sales=covered.sales,
+        fees=covered.fees,
+        refunds=covered.refunds,
+        held_back=held_back,
+        released=released,
+        left_over=amount
+        - (covered.sales - covered.fees - covered.refunds - held_back + released),
+        status=PayoutStatus.WAITING if waits else PayoutStatus.SENDING,
+        provider=account.provider,
+        created_at=now,
+        sent_at=None if waits else now,
+        next_check_at=next_check(now, now),
+    )
+    session.add(payout)
+    await ledger.record(
+        f"payout:{id}",
+        {
+            ledger.merchant_account(merchant_id): amount,
+            ledger.IN_TRANSIT: -amount,
+        },
+        session,
+    )
+    if waits:
+        await record(payout, Event.PAYOUT_WAITING, session)
+    return payout, account
 
 
 async def _held_by_payouts(merchant_id: uuid.UUID, session: AsyncSession) -> int:
@@ -324,7 +338,7 @@ async def apply_result(payout_id: uuid.UUID, result: PayoutResult) -> None:
         await record(payout, event, session)
         await session.commit()
         if failed:
-            due = _payout_time(await _next_payday(session))
+            due = payout_time(await _next_payday(session))
             account, _ = await get_accounts(payout.merchant_id, session, at=due)
             changed = account is not None and account.id != payout.account_id
     tell(payout, event)
@@ -412,7 +426,7 @@ async def under_way(provider: str, session: AsyncSession) -> dict[uuid.UUID, dat
 async def next_payout(merchant_id: uuid.UUID, session: AsyncSession) -> NextPayout:
     """The next payday, and what would go out if no more money came in"""
     day = await _next_payday(session)
-    due = _payout_time(day)
+    due = payout_time(day)
     balance, for_later = (
         await session.exec(
             select(

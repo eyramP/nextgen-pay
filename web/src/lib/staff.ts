@@ -56,6 +56,7 @@ export const EVENTS: Record<string, string> = {
   holiday_removed: "Removed a holiday",
   holidays_confirmed: "Confirmed the holidays of a year",
   staff_added: "Added a colleague",
+  practice_shop_filled: "Filled the practice shop",
   role_changed: "Changed a role",
   staff_removed: "Removed a colleague",
 };

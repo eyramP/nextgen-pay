@@ -188,6 +188,44 @@ After a refused payout, finance may also ask for and approve that the shop conti
 
 The bell looks every 15 seconds. That doesn't count as using the page, so it never keeps someone signed in.
 
+## Showing it to someone
+
+`make practice` fills one shop, **Practice shop (simulated)**, with something to show: six weeks of
+sales with refunds and payouts, a payout above GHS 20,000 that waits for a check, and a business to
+approve. Nothing in it is real, the certificate says so itself, and no other shop changes.
+
+1. Follow [Before the first one](#before-the-first-one), if you haven't yet. The command needs
+   `ENCRYPTION_KEY` too.
+2. Make two colleagues, because some things need a second person:
+
+   ```bash
+   make staff args="efua@example.com admin Efua Owusu"
+   make staff args="kojo@example.com admin Kojo Asante"
+   ```
+
+3. Open both emails at http://localhost:8025 and [sign in](#signing-in) as each of them. Use two
+   browsers, or a private window for the second one, so both stay signed in.
+4. Fill the shop:
+
+   ```bash
+   make practice
+   ```
+
+5. As Efua, open **To do**. Look at the large payout and approve it, then open the business and its
+   certificate and approve that too. Each takes a new code from the app, so wait for the next one.
+6. To show a second person: as Efua, open the shop and ask for another fee. She can't approve it
+   herself. As Kojo, press the bell and approve it.
+7. As an admin, open **Activity** to show that all of it was saved.
+
+Run `make practice` again before the next demo. It fills the days since, and brings back a payout and a
+business to check when they were decided. Its limits are reset, and a pause ends. A fee you changed
+stays.
+
+To see the shop as its owner, press **Forgot your password?** on the sign-in page and enter
+`practice-shop@example.com`. The email arrives at http://localhost:8025 too.
+
+The command refuses to run in production.
+
 ## Who did what
 
 Admins read the log under **Activity**, by person, by what happened, by shop and by date. The database

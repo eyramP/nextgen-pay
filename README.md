@@ -127,6 +127,7 @@ You need [Docker](https://docs.docker.com/get-docker/) with Compose, and `make`.
 | `make lint` | Checks the code style and types |
 | `make ledger` | Shows the money held, owed and earned, and whether it balances |
 | `make payday` | Sends the next payouts at once |
+| `make practice` | Fills a practice shop to show the staff pages with |
 | `make phone` | Opens the app to a phone on the same Wi-Fi |
 
 `make test` and `make lint` run outside Docker and need Python 3.13 and Node.js 24:
