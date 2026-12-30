@@ -1,7 +1,7 @@
 from typing import Literal
 
 import cloudinary
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Easier values for development. Used only when ENVIRONMENT is "local"
@@ -16,6 +16,7 @@ LOCAL_DEFAULTS = {
     "FOLLOWS_PER_VISITOR": 300,
     "NAME_CHECKS_PER_PERSON": 100,
     "PAYOUT_CODES_PER_PERSON": 100,
+    "STAFF_CODE_WINDOW_MINUTES": 2,
 }
 
 
@@ -66,6 +67,15 @@ class Settings(BaseSettings):
     COOKIE_PATH: str = "/"
     SIGNING_KEY: str = Field(min_length=32)
     PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES: int = 30
+    # For what must stay unreadable in the database, like authenticator secrets. Staff
+    # can't sign in without it. When it changes, they must set up their app again
+    ENCRYPTION_KEY: str = Field(default="", repr=False)
+    # How long staff have between their password and their code, and to set up the app
+    STAFF_SIGN_IN_MINUTES: int = 10
+    STAFF_SET_UP_MINUTES: int = 30
+    # Tries at the code for one person, from all addresses together
+    STAFF_CODES_PER_PERSON: int = 5
+    STAFF_CODE_WINDOW_MINUTES: int = 15
 
     CLOUDINARY_CLOUD_NAME: str = ""
     CLOUDINARY_API_KEY: str = ""
@@ -114,6 +124,13 @@ class Settings(BaseSettings):
     HOLD_DAYS: int = 7
     # How long a link to a private document works
     PRIVATE_IMAGE_LINK_MINUTES: int = 5
+
+    @field_validator("ENCRYPTION_KEY")
+    @classmethod
+    def long_enough(cls, key: str) -> str:
+        if key and len(key) < 32:
+            raise ValueError("must have at least 32 characters")
+        return key
 
     @model_validator(mode="after")
     def use_local_defaults(self) -> "Settings":

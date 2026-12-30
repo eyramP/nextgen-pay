@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 
 import { ACCESS_COOKIE, API_URL } from "./config";
@@ -62,3 +62,10 @@ export async function signedInFind<T>(path: string): Promise<T | null> {
 }
 
 export const getMe = cache(() => signedInGet<Me>("/auth/me"));
+
+/** Someone who works for us. For anyone else the page doesn't exist. */
+export async function getStaff() {
+  const { staff_role, ...me } = await getMe();
+  if (!staff_role) notFound();
+  return { ...me, staff_role };
+}

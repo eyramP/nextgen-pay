@@ -15,6 +15,9 @@ from backend.app.core.config import settings
 
 _ph = PasswordHasher()
 
+# How far a member of our staff is with signing in
+STEP_COOKIE = "sign_in_step"
+
 
 def hash_password(password: str) -> str:
     return _ph.hash(password)
@@ -101,6 +104,16 @@ def read_session_token(token: str, type: str, allow_expired: bool = False) -> di
     return _decode(token, settings.SIGNING_KEY, type, verify_exp=not allow_expired)
 
 
+def create_step_token(user_id: uuid.UUID, step: str, minutes: int, pwd: str) -> str:
+    """Shows how far someone is with signing in"""
+    lifetime = timedelta(minutes=minutes)
+    return _encode(settings.SIGNING_KEY, lifetime, id=str(user_id), type=step, pwd=pwd)
+
+
+def read_step_token(token: str, step: str) -> dict[str, Any]:
+    return _decode(token, settings.SIGNING_KEY, step)
+
+
 def _set_cookie(response: Response, name: str, value: str, max_age: int) -> None:
     response.set_cookie(
         name,
@@ -137,12 +150,24 @@ def set_refresh_cookie(
     )
 
 
+def set_step_cookie(response: Response, token: str, minutes: int) -> None:
+    _set_cookie(response, STEP_COOKIE, token, minutes * 60)
+
+
+def delete_step_cookie(response: Response) -> None:
+    _delete_cookie(response, STEP_COOKIE)
+
+
 def delete_auth_cookies(response: Response) -> None:
     for name in (settings.COOKIE_ACCESS_NAME, settings.COOKIE_REFRESH_NAME):
-        response.delete_cookie(
-            name,
-            path=settings.COOKIE_PATH,
-            secure=settings.COOKIE_SECURE,
-            httponly=True,
-            samesite=settings.COOKIE_SAMESITE,
-        )
+        _delete_cookie(response, name)
+
+
+def _delete_cookie(response: Response, name: str) -> None:
+    response.delete_cookie(
+        name,
+        path=settings.COOKIE_PATH,
+        secure=settings.COOKIE_SECURE,
+        httponly=True,
+        samesite=settings.COOKIE_SAMESITE,
+    )

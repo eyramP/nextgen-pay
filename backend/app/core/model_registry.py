@@ -15,3 +15,4 @@ def load_models() -> None:
     import backend.app.payments.simulator  # noqa: F401
     import backend.app.payouts.models  # noqa: F401
     import backend.app.payouts.simulator  # noqa: F401
+    import backend.app.staff.models  # noqa: F401

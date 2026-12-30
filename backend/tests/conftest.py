@@ -4,25 +4,29 @@ import os
 os.environ["ENVIRONMENT"] = "local"
 os.environ["JWT_SECRET_KEY"] = "test-only-key-for-email-links-000000"
 os.environ["SIGNING_KEY"] = "test-only-key-for-sessions-000000000"
+os.environ["ENCRYPTION_KEY"] = "test-only-key-for-secrets-0000000000"
 os.environ["AUTH_ATTEMPTS_PER_IP"] = "30"
 os.environ["PROMPTS_PER_PHONE"] = "1000"
 os.environ["WEB_BASE_URL"] = "http://web.test"
 os.environ["MAIL_FROM"] = "test@example.com"
 os.environ["SUPPORT_EMAIL"] = "help@example.com"
 
+import base64
 import json
 import re
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.twofactor.totp import TOTP
 from sqlalchemy import make_url, text
 
+from backend.app.auth.models import StaffRole
 from backend.app.core.config import settings
 from backend.app.core.db import async_session, engine
 from backend.app.core.emails import messages
@@ -30,6 +34,7 @@ from backend.app.core.rate_limit import redis_client
 from backend.app.main import app
 from backend.app.notifications import firebase, news, service
 from backend.app.notifications.tasks import send_notification_task
+from backend.app.scripts.add_staff import add_staff
 
 PASSWORD = "correct-horse-1"
 AUTH = "/api/v1/auth"
@@ -159,6 +164,49 @@ async def shop(ama) -> str:
     """The address of Ama's shop in the API"""
     merchants = (await ama.get(f"{AUTH}/me")).json()["merchants"]
     return f"/api/v1/merchants/{merchants[0]['merchant_id']}"
+
+
+# Staff
+
+
+@dataclass
+class Phone:
+    """An authenticator app that scanned the QR code"""
+
+    key: str
+
+    def code(self, later: int = 0) -> str:
+        """Now, or so many seconds later"""
+        secret = base64.b32decode(self.key)
+        at = datetime.now(timezone.utc).timestamp() + later
+        return TOTP(secret, 6, hashes.SHA1(), 30).generate(at).decode()  # noqa: S303
+
+
+async def hired(outbox, email: str, role: StaffRole = StaffRole.SUPPORT) -> None:
+    """Added to our staff, with a password but no authenticator yet"""
+    await add_staff(email, role, "Efua", "Owusu")
+    r = await client().post(
+        f"{AUTH}/reset-password",
+        json={"token": outbox[-1].token, "new_password": PASSWORD},
+    )
+    assert r.status_code == 200, r.text
+
+
+async def set_up(outbox, email: str, ip: str = "10.0.0.5"):
+    """Their first sign-in. Returns the browser, the phone and the backup codes"""
+    c = client(ip)
+    r = await c.post(f"{AUTH}/login", json={"email": email, "password": PASSWORD})
+    assert r.json()["next"] == "email_code", r.text
+    r = await c.post(
+        f"{AUTH}/login/verify", json={"email": email, "otp": outbox[-1].code}
+    )
+    assert r.json()["next"] == "set_up", r.text
+    r = await c.post(f"{AUTH}/authenticator")
+    assert r.status_code == 200, r.text
+    phone = Phone(r.json()["key"])
+    r = await c.post(f"{AUTH}/authenticator/confirm", json={"code": phone.code()})
+    assert r.status_code == 200, r.text
+    return c, phone, r.json()["backup_codes"]
 
 
 # Notifications. Nothing contacts Google

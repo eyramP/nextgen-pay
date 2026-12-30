@@ -68,7 +68,7 @@ its `service.py`.
 | `backend/app/payouts` | Sending shops their money, and the simulated companies that do it |
 | `backend/app/moneycheck` | The daily check that providers hold as much as the ledger says |
 | `backend/app/notifications` | The list behind the bell, and messages on people's devices |
-| `backend/app/staff` | Access for our own staff |
+| `backend/app/staff` | Our own staff: signing in with an authenticator app, and the log of what they do |
 | `backend/app/core` | Settings, database, email, limits and background tasks |
 | `web` | The web app: dashboard, checkout and receipts |
 
@@ -93,7 +93,7 @@ You need [Docker](https://docs.docker.com/get-docker/) with Compose, and `make`.
    |---|---|
    | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Anything you like |
    | `DATABASE_URL` | `postgresql+asyncpg://USER:PASSWORD@postgres:5432/DB`, with the same three values |
-   | `JWT_SECRET_KEY`, `SIGNING_KEY` | Two different random values of at least 32 characters |
+   | `JWT_SECRET_KEY`, `SIGNING_KEY`, `ENCRYPTION_KEY` | Three different random values of at least 32 characters |
    | `MAIL_FROM`, `SUPPORT_EMAIL` | Any address, such as `hello@example.com` |
    | `CELERY_FLOWER_USER`, `CELERY_FLOWER_PASSWORD` | Anything you like |
 
@@ -144,12 +144,15 @@ packages with known security problems.
 
 - [Trying payments and payouts](docs/testing-payments.md): numbers and test cards for every outcome
 - [Setting up notifications](docs/notifications.md): connecting your own Firebase project
+- [Our own staff](docs/staff.md): adding someone, and signing in with an authenticator app
 - [Running NextGen Pay](docs/running.md): on a phone, the daily money check, and putting it online
 - [Rules for working on the code](AGENTS.md)
 
 ## Security
 
 - Passwords are hashed with Argon2, and signing in also needs a code sent by email
+- Our own staff need a code from an authenticator app instead, and what they do is kept in a log that
+  the database refuses to change
 - Sessions are kept in cookies that scripts on the page can't read
 - Card numbers never reach our servers, and phone numbers are shown only in part
 - Each role in a team can do only what it needs, and other shops' data looks as if it doesn't exist

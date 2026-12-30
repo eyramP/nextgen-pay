@@ -57,7 +57,9 @@ cloudinary==1.39.1
 colorama==0.4.6 ; sys_platform == 'win32'
     # via loguru
 cryptography==51.0.1
-    # via fastapi-mail
+    # via
+    #   -r backend/requirements.in
+    #   fastapi-mail
 dnspython==2.9.2
     # via email-validator
 email-validator==2.4.0

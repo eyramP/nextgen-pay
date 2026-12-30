@@ -15,6 +15,7 @@ from backend.app.notifications.routes import router as notifications_router
 from backend.app.payments.checkout import router as checkout_router
 from backend.app.payments.routes import router as payments_router
 from backend.app.payouts.routes import router as payouts_router
+from backend.app.staff.routes import router as staff_router
 
 logger = get_logger()
 
@@ -60,6 +61,12 @@ async def lifespan(app: FastAPI):
 
         if not await startup_health_check():
             raise RuntimeError("Critical services failed to start")
+
+        if not settings.ENCRYPTION_KEY:
+            logger.error(
+                "ENCRYPTION_KEY is missing from the private settings file, so staff can't "
+                "sign in. The README says how to make one"
+            )
 
         logger.info("All services initialized and healthy")
         yield
@@ -122,6 +129,7 @@ async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
 
 api_router = APIRouter(prefix=settings.API_V1_STR)
 api_router.include_router(auth_router)
+api_router.include_router(staff_router)
 api_router.include_router(payments_router)
 api_router.include_router(checkout_router)
 api_router.include_router(payouts_router)

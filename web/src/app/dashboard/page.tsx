@@ -29,10 +29,7 @@ async function Account() {
   const me = await getMe();
   return (
     <div className="flex flex-col gap-12">
-      {me.staff_role && <p>You work here as {me.staff_role}.</p>}
-      {!me.staff_role && !me.merchants.length && (
-        <NoBusiness email={me.email} />
-      )}
+      {!me.merchants.length && <NoBusiness email={me.email} />}
       {me.merchants.map((merchant) => (
         <ShopHome key={merchant.merchant_id} merchant={merchant} />
       ))}

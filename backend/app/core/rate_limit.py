@@ -126,8 +126,28 @@ async def limit_payout_codes(user_id: uuid.UUID) -> None:
     )
 
 
+async def limit_staff_codes(user_id: uuid.UUID) -> None:
+    """From all addresses together, because each code is right for a minute and a half.
+
+    Only someone with the password gets this far, so a stranger can't lock them out.
+    """
+    await _hit(
+        _key("staff-code", str(user_id)),
+        settings.STAFF_CODES_PER_PERSON,
+        settings.STAFF_CODE_WINDOW_MINUTES * 60,
+    )
+
+
+async def clear_staff_code_limit(user_id: uuid.UUID) -> None:
+    await _clear(_key("staff-code", str(user_id)))
+
+
 async def clear_auth_limit(request: Request, action: str, email: str) -> None:
+    await _clear(_key(action, client_ip(request), email))
+
+
+async def _clear(key: str) -> None:
     try:
-        await redis_client.delete(_key(action, client_ip(request), email))
+        await redis_client.delete(key)
     except RedisError as e:
         logger.error(f"Could not clear rate limit: {type(e).__name__}")

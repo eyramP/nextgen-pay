@@ -4,7 +4,8 @@
   `service.py`, never its tables' internals.
 - **Merchant routes** live under `/merchants/{merchant_id}` and always use `require_permission`.
   A merchant that isn't yours gets the same 404 as one that doesn't exist.
-- **Staff routes** always use `require_staff` with every allowed role named.
+- **Staff routes** always use `require_staff` with every allowed role named. What staff do is saved
+  with `staff/activity.record`, in the same commit.
 - **Money** is whole pesewas or `Decimal`, never `float`. Lock the row, and save the idempotency key
   in the same commit as the money.
 - **Ledger**: money moves only through `ledger/service.record`, in the same commit as the change that

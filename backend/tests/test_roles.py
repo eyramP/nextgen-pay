@@ -13,7 +13,7 @@ from backend.app.merchants.permissions import Permission
 from backend.app.merchants.service import new_merchant
 from backend.app.scripts.add_staff import add_staff
 from backend.app.staff.deps import require_staff
-from backend.tests.conftest import AUTH, activated, client, log_in
+from backend.tests.conftest import AUTH, activated, client, hired, set_up
 
 
 # Real routes arrive with payments. These only exercise the guards
@@ -75,13 +75,8 @@ async def test_signed_out_people_reach_nothing():
 async def test_staff_guard_lets_in_only_named_roles(ama, outbox, db):
     assert (await ama.get("/test/staff/finance")).status_code == 404
 
-    await add_staff("Efua@example.com", StaffRole.ADMIN, "Efua", "Owusu")
-    r = await client().post(
-        f"{AUTH}/reset-password",
-        json={"token": outbox[-1].token, "new_password": "correct-horse-1"},
-    )
-    assert r.status_code == 200
-    efua = await log_in(outbox, "efua@example.com", ip="10.0.0.5")
+    await hired(outbox, "efua@example.com", StaffRole.ADMIN)
+    efua, _, _ = await set_up(outbox, "efua@example.com")
     # Being an admin is not enough on its own
     assert (await efua.get("/test/staff/finance")).status_code == 403
     await add_staff("efua@example.com", StaffRole.FINANCE, "Efua", "Owusu")

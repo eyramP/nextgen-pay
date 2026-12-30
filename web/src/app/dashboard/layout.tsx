@@ -1,6 +1,7 @@
-import { unstable_rethrow } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 
+import { SignOutButton } from "@/components/sign-out-button";
 import { SimulatedBanner } from "@/components/simulated-banner";
 import { SITE_NAME } from "@/lib/config";
 import { NEWS_PATH, type News } from "@/lib/news";
@@ -9,7 +10,6 @@ import { canSeePayouts, getMe, hearsNews, signedInGet } from "@/lib/session";
 import { Bell } from "./bell";
 import { KeepNotifications } from "./keep-notifications";
 import { Menu } from "./menu";
-import { SignOutButton } from "./sign-out-button";
 
 export default function DashboardLayout({
   children,
@@ -43,6 +43,7 @@ async function MyMenu() {
   let user = "";
   try {
     const me = await getMe();
+    if (me.staff_role) redirect("/staff");
     payouts = me.merchants.some(canSeePayouts);
     user = me.id;
   } catch (e) {

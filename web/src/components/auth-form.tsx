@@ -9,16 +9,28 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api";
 
+// One function for every render, or it would take the focus back while someone types
+const focus = (heading: HTMLHeadingElement | null) => heading?.focus();
+
 export function PageTitle({
   title,
+  isNextStep = false,
   children,
 }: {
   title: string;
+  /** The step before it is gone, and the focus with it, so this takes it */
+  isNextStep?: boolean;
   children?: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <h1 className="text-3xl font-extrabold tracking-tight wrap-anywhere">{title}</h1>
+      <h1
+        ref={isNextStep ? focus : undefined}
+        tabIndex={isNextStep ? -1 : undefined}
+        className="text-3xl font-extrabold tracking-tight wrap-anywhere outline-none"
+      >
+        {title}
+      </h1>
       {children && <p className="text-muted-foreground">{children}</p>}
     </div>
   );

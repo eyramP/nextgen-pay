@@ -1,5 +1,6 @@
 import uuid
 from datetime import timedelta
+from enum import Enum
 from typing import Any
 
 import jwt
@@ -11,6 +12,7 @@ from backend.app.auth.models import AccountStatus, User, UserSession, utc_now
 from backend.app.auth.schema import SignUp
 from backend.app.auth.utils import (
     create_email_token,
+    create_step_token,
     generate_otp,
     hash_otp,
     hash_password,
@@ -18,6 +20,7 @@ from backend.app.auth.utils import (
     password_fingerprint,
     read_email_token,
     read_session_token,
+    read_step_token,
 )
 from backend.app.core.config import settings
 from backend.app.core.emails import messages
@@ -26,11 +29,20 @@ from backend.app.core.logging import get_logger
 from backend.app.merchants.models import MerchantMember, MerchantRole
 from backend.app.merchants.service import new_merchant
 from backend.app.notifications.service import forget_sessions
+from backend.app.staff.activity import record
+from backend.app.staff.models import Event
 
 logger = get_logger()
 
 ACTIVATION = "activation"
 PASSWORD_RESET = "password_reset"  # noqa: S105
+
+
+class SignInStep(str, Enum):
+    """What a member of our staff has done so far. Kept in a cookie, not a session"""
+
+    PASSWORD = "gave_password"  # noqa: S105
+    SET_UP = "may_set_up"  # also gave the emailed code
 
 
 async def get_user_by_email(email: str, session: AsyncSession) -> User | None:
@@ -167,12 +179,48 @@ async def check_login_code(email: str, otp: str, session: AsyncSession) -> User:
         user.otp_hash = ""
         user.otp_expires_at = None
         user.otp_attempts = 0
+    if user.staff_role and not correct:
+        record(user.id, Event.CODE_FAILED, session)
     await session.commit()
 
     if not correct:
         raise invalid_code
     check_can_sign_in(user)
     return user
+
+
+def step_token(user: User, step: SignInStep, minutes: int) -> str:
+    return create_step_token(
+        user.id, step.value, minutes, password_fingerprint(user.hashed_password)
+    )
+
+
+async def get_step_user(
+    token: str | None, step: SignInStep, session: AsyncSession
+) -> User:
+    """Locked until the next commit. Refused once their password or role has changed"""
+    start_again = api_error(401, "This took too long", "Please sign in again")
+    try:
+        payload = read_step_token(token or "", step.value)
+    except jwt.InvalidTokenError:
+        raise start_again
+    result = await session.exec(
+        select(User).where(User.id == uuid.UUID(payload["id"])).with_for_update()
+    )
+    user = result.first()
+    if (
+        not user
+        or not user.staff_role
+        or payload["pwd"] != password_fingerprint(user.hashed_password)
+    ):
+        raise start_again
+    check_can_sign_in(user)
+    return user
+
+
+async def end_all_sessions(user_id: uuid.UUID, session: AsyncSession) -> None:
+    """With the next commit"""
+    await _revoke_sessions(session, col(UserSession.user_id) == user_id)
 
 
 async def start_session(user_id: uuid.UUID, session: AsyncSession) -> uuid.UUID:
@@ -258,7 +306,6 @@ async def reset_password(token: str, new_password: str, session: AsyncSession) -
     user.hashed_password = hash_password(new_password)
     user.otp_hash = ""
     user.otp_expires_at = None
-    # Sign out every device
-    await _revoke_sessions(session, col(UserSession.user_id) == user.id)
+    await end_all_sessions(user.id, session)
     await session.commit()
     logger.info(f"Password reset for user {user.id}")

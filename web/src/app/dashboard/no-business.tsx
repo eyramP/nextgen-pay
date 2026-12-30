@@ -1,4 +1,4 @@
-/** For someone who was taken off a team, or works for us */
+/** For someone who was taken off a team */
 export function NoBusiness({ email }: { email: string }) {
   return (
     <div className="flex max-w-prose flex-col gap-2">

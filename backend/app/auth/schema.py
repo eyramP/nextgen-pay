@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     AfterValidator,
@@ -61,6 +61,10 @@ class PasswordReset(TokenOnly):
 
 class Message(BaseModel):
     message: str
+
+
+class NextStep(Message):
+    next: Literal["email_code", "authenticator", "set_up", "done"]
 
 
 class Membership(BaseModel):

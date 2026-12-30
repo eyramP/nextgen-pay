@@ -12,7 +12,11 @@ from sqlmodel import col, select
 
 from backend.app.auth.models import AccountStatus, StaffRole, User
 from backend.app.auth.schema import Email
-from backend.app.auth.service import email_password_reset_link, get_user_by_email
+from backend.app.auth.service import (
+    email_password_reset_link,
+    end_all_sessions,
+    get_user_by_email,
+)
 from backend.app.auth.utils import hash_password
 from backend.app.core.db import async_session, engine
 from backend.app.core.logging import get_logger
@@ -51,6 +55,9 @@ async def add_staff(
                 raise SystemExit(
                     f"{email} belongs to a merchant. Staff need a separate account"
                 )
+            if user.staff_role is None:
+                # They may have signed in without an authenticator app
+                await end_all_sessions(user.id, session)
             user.staff_role = role
             await session.commit()
             result = f"{email} is now {role.value}"
