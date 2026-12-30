@@ -18,11 +18,13 @@ from backend.app.payments.schema import RefundView
 from backend.app.payouts.schema import PayoutAccountView
 from backend.app.staff.models import ChangeKind, ChangeStatus
 
+AppCode = Annotated[str, Field(min_length=1, max_length=20)]
+
 
 class Code(BaseModel):
     """From the authenticator app, or a backup code"""
 
-    code: str = Field(min_length=1, max_length=20)
+    code: AppCode
 
 
 class Setup(BaseModel):
@@ -113,6 +115,20 @@ class FoundShops(BaseModel):
     next: uuid.UUID | None
 
 
+class ListedShop(ShopName):
+    """Nothing private, because a look at the list is not in the log"""
+
+    created_at: datetime
+    paused: Paused
+    papers_wait: bool
+
+
+class ListedShops(BaseModel):
+    shops: list[ListedShop]
+    # Send this as "before" to get the next page
+    next: uuid.UUID | None
+
+
 class TeamMember(BaseModel):
     name: str
     email: str
@@ -134,14 +150,22 @@ class Reason(BaseModel):
     reason: Annotated[str, Lines, Field(min_length=3, max_length=500)]
 
 
-class NewColleague(Reason):
+class AskOrDo(Reason):
+    """A colleague has to approve it, unless an admin sends a new code"""
+
+    code: AppCode | None = None
+
+
+class NewColleague(AskOrDo):
+    code: AppCode
     email: Email
     first_name: StaffName
     last_name: StaffName
     role: StaffRole
 
 
-class NewRole(Reason):
+class NewRole(AskOrDo):
+    code: AppCode
     role: StaffRole
 
 
@@ -154,7 +178,7 @@ class NewPause(WhyStopped):
     level: Literal["payouts", "all"]
 
 
-class NewFee(Reason):
+class NewFee(AskOrDo):
     # 195 is 1.95%
     fee_bps: StrictInt
 
@@ -166,7 +190,7 @@ class ShopLimits(BaseModel):
     daily_limit: Pesewas
 
 
-class NewLimits(Reason, ShopLimits):
+class NewLimits(AskOrDo, ShopLimits):
     # What they saw. A rise could be a cut by now, which nobody would check
     seen: ShopLimits
 

@@ -44,6 +44,7 @@ export const EVENTS: Record<string, string> = {
   limits_lowered: "Lowered a shop's limits",
   payout_approved: "Approved a payout",
   payout_refused: "Refused a payout",
+  change_made: "Changed without a colleague",
   change_asked: "Asked a colleague to approve",
   change_approved: "Approved a request",
   change_refused: "Refused a request",
@@ -95,6 +96,24 @@ export type FoundShop = ShopName & {
 
 export type FoundShops = { shops: FoundShop[]; next: string | null };
 
+export type ListedShop = ShopName & {
+  created_at: string;
+  paused: "none" | Pause["level"];
+  /** For a check by our staff */
+  papers_wait: boolean;
+};
+
+export type ListedShops = { shops: ListedShop[]; next: string | null };
+
+/** Which shops to list */
+export const SHOW = {
+  all: "All",
+  paused: "Paused",
+  papers: "Papers waiting",
+} as const;
+
+export type Show = keyof typeof SHOW;
+
 export type Pause = {
   level: "payouts" | "all";
   reason: string;
@@ -115,7 +134,6 @@ export type Fee = { fee_bps: number };
 
 export type Limits = { payment_limit: number; daily_limit: number };
 
-/** What one of us asked for, that a colleague approves */
 export type StaffRole = NonNullable<Me["staff_role"]>;
 
 /** What each of our roles may do, in short. The same as in the API */
@@ -126,7 +144,8 @@ export const STAFF_ROLES: Record<StaffRole, string> = {
   admin: "Everything, also our staff and the log",
 };
 
-export type Change = {
+/** What one of us asked for, that a colleague approves */
+type Asked = {
   id: string;
   reason: string;
   by: string;
@@ -137,13 +156,15 @@ export type Change = {
   /** Why it was refused */
   answer: string | null;
   closed_at: string | null;
-} & (
-  | ShopChange
-  | ({ shop: null; colleague: string } & (
-      | { kind: "colleague"; new: NewColleague }
-      | { kind: "role"; old: { role: StaffRole }; new: { role: StaffRole } }
-    ))
-);
+};
+
+export type Change = ShopChange | StaffChange;
+
+/** From when admins asked each other. Now it is only in what someone asked before */
+type StaffChange = Asked & { shop: null; colleague: string } & (
+    | { kind: "colleague"; new: NewColleague }
+    | { kind: "role"; old: { role: StaffRole }; new: { role: StaffRole } }
+  );
 
 export type NewColleague = {
   email: string;
@@ -152,11 +173,11 @@ export type NewColleague = {
   role: StaffRole;
 };
 
-type ShopChange = { shop: ShopName } & (
-  | { kind: "continue"; old: Omit<Pause, "by_check"> }
-  | { kind: "fee"; old: Fee; new: Fee }
-  | { kind: "limits"; old: Limits; new: Limits }
-);
+export type ShopChange = Asked & { shop: ShopName } & (
+    | { kind: "continue"; old: Omit<Pause, "by_check"> }
+    | { kind: "fee"; old: Fee; new: Fee }
+    | { kind: "limits"; old: Limits; new: Limits }
+  );
 
 /** A large payout, before it is sent */
 export type PayoutToCheck = Pick<
@@ -261,7 +282,7 @@ export type ToDo = {
   money: MoneyProblem[];
   /** The year whose holidays someone has to confirm */
   holidays: number | null;
-  waiting: Change[];
+  waiting: ShopChange[];
   mine: Change[];
   /** Of what waits, the same as behind the bell */
   ids: string[];
@@ -316,6 +337,12 @@ export type Note = { id: number; text: string; by: string; at: string };
 
 export type Notes = { notes: Note[]; next: number | null };
 
-export const SEARCH_PATH = "/staff/shops/search";
+const SHOPS_PATH = "/staff/shops";
 
-export const staffShopPath = (id: string) => `/staff/shops/${id}`;
+export const SEARCH_PATH = `${SHOPS_PATH}/search`;
+
+/** Both the page and where its list comes from */
+export const shopsPath = (show: Show) =>
+  show === "all" ? SHOPS_PATH : `${SHOPS_PATH}?show=${show}`;
+
+export const staffShopPath = (id: string) => `${SHOPS_PATH}/${id}`;

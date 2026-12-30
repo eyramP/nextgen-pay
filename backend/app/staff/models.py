@@ -50,6 +50,7 @@ class Event(str, Enum):
     PAYOUT_APPROVED = "payout_approved"
     PAYOUT_REFUSED = "payout_refused"
     LIMITS_LOWERED = "limits_lowered"
+    CHANGE_MADE = "change_made"  # by an admin, without a colleague
     CHANGE_ASKED = "change_asked"
     CHANGE_APPROVED = "change_approved"
     CHANGE_REFUSED = "change_refused"
@@ -62,7 +63,7 @@ class Event(str, Enum):
     HOLIDAY_REMOVED = "holiday_removed"
     HOLIDAYS_CONFIRMED = "holidays_confirmed"
     STAFF_REMOVED = "staff_removed"
-    # With the command on the server. Admins ask each other
+    # With the command on the server. What admins do is a CHANGE_MADE
     STAFF_ADDED = "staff_added"
     ROLE_CHANGED = "role_changed"
     PRACTICE_SHOP_FILLED = "practice_shop_filled"
@@ -132,7 +133,8 @@ class ChangeStatus(str, Enum):
 
 
 class StaffChange(SQLModel, table=True):
-    """Something one of our staff asked for, that a colleague has to approve"""
+    """Something one of our staff asked for, that a colleague has to approve. What admins
+    change by themselves is only in the log"""
 
     __table_args__ = (
         Index(

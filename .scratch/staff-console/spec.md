@@ -268,3 +268,16 @@ Shops hear about every decision that affects them.
   in production after two admins; and finance may let payouts continue that they stopped by refusing one, with a
   second person.
 - Build order: signing in and the log first, as everything else relies on them.
+
+## Changed on 30 December 2026
+
+These two decisions replace what is written above.
+
+- **The Shops page lists the shops** below the search, newest first and 25 at a time, for every role. It
+  shows only the name, the code, when it joined, and whether it is paused or its papers wait, with a filter
+  for the last two. It holds nothing private, so looking at it isn't in the log. Searching and opening a
+  shop still are.
+- **Admins need nobody's approval.** Letting a shop continue, a fee, higher limits, a new colleague, another
+  role, and a payout above GHS 100,000 work at once for an admin, with a new code from the app. The first
+  five are in the log as made without a colleague. Everyone else still asks a colleague. There must still be
+  two admins who can sign in, and nobody changes, removes or resets themselves.

@@ -96,26 +96,20 @@ async def list_people(session: DbSession) -> list[Person]:
     return await people.list_people(session)
 
 
-@router.post(
-    "/people", status_code=status.HTTP_202_ACCEPTED, dependencies=[only_admins]
-)
-async def ask_for_colleague(
+@router.post("/people", status_code=status.HTTP_201_CREATED, dependencies=[only_admins])
+async def add_colleague(
     data: NewColleague, signed_in: CurrentSession, session: DbSession
 ) -> Message:
-    await changes.ask_for_colleague(*signed_in, data, session)
-    return Message(message="Another admin has to approve this")
+    await changes.add_colleague(*signed_in, data, session)
+    return Message(message="Added")
 
 
-@router.post(
-    "/people/{user_id}/role",
-    status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[only_admins],
-)
-async def ask_for_role(
+@router.post("/people/{user_id}/role", dependencies=[only_admins])
+async def change_role(
     user_id: uuid.UUID, data: NewRole, signed_in: CurrentSession, session: DbSession
 ) -> Message:
-    await changes.ask_for_role(*signed_in, user_id, data.role, data.reason, session)
-    return Message(message="Another admin has to approve this")
+    await changes.change_role(*signed_in, user_id, data, session)
+    return Message(message="Changed")
 
 
 @router.post("/people/{user_id}/remove", dependencies=[only_admins])

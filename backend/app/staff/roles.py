@@ -18,7 +18,7 @@ from backend.app.core.errors import api_error
 from backend.app.merchants.models import MerchantMember
 from backend.app.staff.models import Authenticator
 
-# So there is always someone to ask, and someone else to approve
+# So an admin who loses their phone, or has to leave, always has another one
 FEWEST_ADMINS = 2
 
 

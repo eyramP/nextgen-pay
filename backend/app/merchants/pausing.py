@@ -27,7 +27,8 @@ def pause(
     about_fraud: bool,
     by_check: bool = False,
 ) -> None:
-    """Also to go from payouts only to everything. The way back needs a second person"""
+    """Also to go from payouts only to everything. The way back needs a second
+    person, or an admin"""
     if _ORDER.index(level) <= _ORDER.index(shop.paused):
         raise api_error(409, "This shop is already paused", "Reload the page to see it")
     shop.paused = level

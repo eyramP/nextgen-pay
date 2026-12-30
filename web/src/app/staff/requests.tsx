@@ -10,10 +10,10 @@ import { postSignedIn } from "@/lib/api";
 import { cedis, percent } from "@/lib/money";
 import {
   PAUSED,
-  STAFF_ROLES,
   staffShopPath,
   type Change,
   type Limits,
+  type ShopChange,
 } from "@/lib/staff";
 import { dateAndTime } from "@/lib/time";
 
@@ -32,13 +32,13 @@ const STATUS: Record<Change["status"], string> = {
 };
 
 /** What colleagues asked for, for this person to answer */
-export function Waiting({ changes }: { changes: Change[] }) {
+export function Waiting({ changes }: { changes: ShopChange[] }) {
   const { say, clear, line } = useDone();
   const [open, setOpen] = useState<{
-    change: Change;
+    change: ShopChange;
     answer: "approve" | "refuse";
   } | null>(null);
-  const answer = (change: Change, answer: "approve" | "refuse") => () => {
+  const answer = (change: ShopChange, answer: "approve" | "refuse") => () => {
     clear();
     setOpen({ change, answer });
   };
@@ -99,7 +99,7 @@ function Answer({
   close,
   done,
 }: {
-  change: Change;
+  change: ShopChange;
   answer: "approve" | "refuse";
   close: () => void;
   done: (text: string) => void;
@@ -163,30 +163,9 @@ type Words = {
 const limitsText = ({ payment_limit, daily_limit }: Limits) =>
   `${cedis(payment_limit)} for one payment, ${cedis(daily_limit)} in a day`;
 
-function wordsFor(change: Change): Words {
+function wordsFor(change: ShopChange): Words {
   const name = nameOf(change);
   switch (change.kind) {
-    case "colleague":
-      return {
-        label: `add ${name}`,
-        approve: `Add ${name} as ${change.new.role}?`,
-        refuse: `Don't add ${name}?`,
-        submit: "Add them",
-        effect: `${change.new.email} gets an email to choose a password. Check that the address is right.`,
-        approved: `${name} was added, and gets an email.`,
-        refused: `${name} isn't added.`,
-      };
-    case "role":
-      return {
-        label: `make ${name} ${change.new.role}`,
-        approve: `Make ${name} ${change.new.role}?`,
-        refuse: `Keep ${name} as ${change.old.role}?`,
-        submit: "Change the role",
-        effect:
-          "It counts at once. What they asked for and may no longer do ends.",
-        approved: `${name} is now ${change.new.role}.`,
-        refused: `${name} stays ${change.old.role}.`,
-      };
     case "continue":
       return {
         label: `let ${name} continue`,
@@ -225,27 +204,8 @@ function wordsFor(change: Change): Words {
 }
 
 /** The old value next to the new one */
-function WhatChanges({ change }: { change: Change }) {
+function WhatChanges({ change }: { change: ShopChange }) {
   switch (change.kind) {
-    case "colleague":
-      return (
-        <>
-          <Fact name="Email">{change.new.email}</Fact>
-          <Fact name="Role">
-            <strong className="block first-letter:uppercase">
-              {change.new.role}
-            </strong>
-            {STAFF_ROLES[change.new.role]}
-          </Fact>
-        </>
-      );
-    case "role":
-      return (
-        <Fact name="Role">
-          <FromTo old={change.old.role} to={change.new.role} />
-          <span className="block">{STAFF_ROLES[change.new.role]}</span>
-        </Fact>
-      );
     case "continue":
       return (
         <Fact

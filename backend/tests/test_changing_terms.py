@@ -51,13 +51,14 @@ async def efua(outbox):
     return await someone(outbox, "efua", StaffRole.ADMIN, "10.0.0.9")
 
 
-async def ask_fee(who, shop, fee_bps=150, reason=WHY):
+async def ask_fee(who, shop, fee_bps=150, reason=WHY, code=None):
     return await who[0].post(
-        f"{staff_shop(shop)}/fee", json={"fee_bps": fee_bps, "reason": reason}
+        f"{staff_shop(shop)}/fee",
+        json={"fee_bps": fee_bps, "reason": reason, "code": code},
     )
 
 
-async def limits(who, shop, payment, day, reason=WHY, seen=USUAL):
+async def limits(who, shop, payment, day, reason=WHY, seen=USUAL, code=None):
     return await who[0].post(
         f"{staff_shop(shop)}/limits",
         json={
@@ -65,6 +66,7 @@ async def limits(who, shop, payment, day, reason=WHY, seen=USUAL):
             "daily_limit": day,
             "seen": {"payment_limit": seen[0], "daily_limit": seen[1]},
             "reason": reason,
+            "code": code,
         },
     )
 
@@ -231,13 +233,14 @@ async def test_a_cut_ends_a_request_to_raise(kojo, efua, shop, db):
 # Asking and answering
 
 
-async def test_one_open_request_of_each_kind(kojo, efua, abena, shop):
+async def test_one_open_request_of_each_kind(outbox, kojo, efua, abena, yaa, shop):
+    adwoa = await someone(outbox, "adwoa", StaffRole.COMPLIANCE, "10.0.1.2")
     await pause(kojo, shop)
     assert (await ask(kojo, shop)).status_code == 201
     assert (await ask_fee(abena, shop)).status_code == 201
     assert (await limits(kojo, shop, 2_000_00, 9_000_00)).status_code == 200
-    assert (await ask_fee(efua, shop, 100)).status_code == 409
-    assert (await limits(efua, shop, 3_000_00, 9_000_00)).status_code == 409
+    assert (await ask_fee(yaa, shop, 100)).status_code == 409
+    assert (await limits(adwoa, shop, 3_000_00, 9_000_00)).status_code == 409
     opened = (await efua[0].get(staff_shop(shop))).json()
     kinds = [opened[k]["kind"] for k in ("request", "fee_request", "limits_request")]
     assert kinds == ["continue", "fee", "limits"]
@@ -245,12 +248,12 @@ async def test_one_open_request_of_each_kind(kojo, efua, abena, shop):
     assert [w["kind"] for w in (await to_do(abena))["waiting"]] == []
 
 
-async def test_nobody_approves_their_own(efua, shop, db):
-    fee = (await ask_fee(efua, shop)).json()["fee_request"]["id"]
-    raise_ = (await limits(efua, shop, *[2_000_00] * 2)).json()["limits_request"]["id"]
-    for change in (fee, raise_):
-        assert (await approve(efua, change)).status_code == 409
-        assert (await take_back(efua, change)).status_code == 200
+async def test_nobody_approves_their_own(abena, kojo, shop, db):
+    fee = (await ask_fee(abena, shop)).json()["fee_request"]["id"]
+    raise_ = (await limits(kojo, shop, *[2_000_00] * 2)).json()["limits_request"]["id"]
+    for who, change in ((abena, fee), (kojo, raise_)):
+        assert (await approve(who, change)).status_code == 409
+        assert (await take_back(who, change)).status_code == 200
     assert await now(db) == (195, *USUAL)
     assert ("change_taken_back", "Fee 1.95% to 1.5%") in await log(db)
 
@@ -293,22 +296,23 @@ async def test_a_request_is_too_old_after_7_days(abena, yaa, shop, db, monkeypat
 
 
 async def test_each_kind_ends_with_its_own_role(efua, abena, kojo, shop, db):
-    """An admin who moves to finance may still ask for a fee, and no longer for limits"""
-    fee = (await ask_fee(efua, shop)).json()["fee_request"]["id"]
-    raise_ = (await limits(efua, shop, 2_000_00, 9_000_00)).json()["limits_request"]
-    await add_staff("efua@example.com", StaffRole.FINANCE, "Efua", "Owusu")
-    await add_staff("efua@example.com", StaffRole.ADMIN, "Efua", "Owusu")
-    assert (await approve(kojo, raise_["id"])).status_code == 409
+    """Someone who moves from compliance to finance no longer asks for limits"""
+    raise_ = (await limits(kojo, shop, 2_000_00, 9_000_00)).json()["limits_request"]
+    await add_staff("kojo@example.com", StaffRole.FINANCE, "Kojo", "Owusu")
+    fee = (await ask_fee(kojo, shop)).json()["fee_request"]["id"]
+    await add_staff("kojo@example.com", StaffRole.ADMIN, "Kojo", "Owusu")
+    assert (await approve(efua, raise_["id"])).status_code == 409
     assert (await approve(abena, fee)).status_code == 200
 
 
 # Who may do what
 
 
-async def test_who_may_change_what(outbox, abena, kojo, efua, shop, db):
+async def test_who_may_change_what(outbox, abena, kojo, yaa, shop, db):
+    adwoa = await someone(outbox, "adwoa", StaffRole.COMPLIANCE, "10.0.1.2")
     yaw = await someone(outbox, "yaw", StaffRole.SUPPORT, "10.0.1.1")
-    fee = (await ask_fee(efua, shop)).json()["fee_request"]["id"]
-    raise_ = (await limits(efua, shop, 2_000_00, 9_000_00)).json()["limits_request"]
+    fee = (await ask_fee(yaa, shop)).json()["fee_request"]["id"]
+    raise_ = (await limits(adwoa, shop, 2_000_00, 9_000_00)).json()["limits_request"]
     before = await log(db)
     for who, change in (
         (yaw, fee),

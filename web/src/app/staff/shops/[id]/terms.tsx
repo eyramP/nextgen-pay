@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api";
 import { basisPoints, cedis, percent, pesewas } from "@/lib/money";
 import type { Limits, ShopState } from "@/lib/staff";
 
+import { NewCodeField } from "../../new-code";
 import { ReasonField, typedReason } from "../../reason";
 import { Section } from "./lists";
 import { useShop } from "./use-shop";
@@ -23,12 +24,15 @@ export function Terms({
   first,
   canAskFee,
   canChangeLimits,
+  isAdmin,
 }: {
   name: string;
   path: string;
   first: ShopState;
   canAskFee: boolean;
   canChangeLimits: boolean;
+  /** Then nobody has to approve it */
+  isAdmin: boolean;
 }) {
   const { state, open, show, close, send, line, cancel } = useShop<
     "fee" | "limits"
@@ -59,7 +63,7 @@ export function Terms({
           canAnswer={canChangeLimits}
         />
       )}
-      {(canChangeLimits || (canAskFee && !fee_request)) && (
+      {(canChangeLimits || (canAskFee && (isAdmin || !fee_request))) && (
         <div className="flex flex-wrap gap-3">
           {canAskFee && !fee_request && (
             <Button
@@ -67,7 +71,7 @@ export function Terms({
               className="h-11 px-4"
               onClick={show("fee")}
             >
-              Ask for another fee
+              {isAdmin ? "Change the fee" : "Ask for another fee"}
             </Button>
           )}
           {canChangeLimits && (
@@ -85,22 +89,25 @@ export function Terms({
       {open === "fee" && (
         <Dialog title={`Another fee for ${name}?`} onClose={close}>
           <AuthForm
-            submit="Ask a colleague"
+            submit={isAdmin ? "Change the fee" : "Ask a colleague"}
             onSend={async (fields) => {
               const fee_bps = basisPoints(fields.fee);
               if (fee_bps === null)
                 throw new ApiError("Write a fee like 1.95.");
               await send(
                 "fee",
-                { fee_bps, reason: typedReason(fields) },
-                () => WAITS,
+                { fee_bps, reason: typedReason(fields), code: fields.code },
+                ({ fee_request }) =>
+                  fee_request
+                    ? WAITS
+                    : "The fee has changed. The owner gets an email.",
               );
             }}
           >
             <p>
-              It is {percent(fee_bps)} until a colleague approves this. They
-              have 7 days. The new fee counts for payments that start after
-              that.
+              {isAdmin
+                ? `It is ${percent(fee_bps)} now. The new fee counts for payments that start from now on.`
+                : `It is ${percent(fee_bps)} until a colleague approves this. They have 7 days. The new fee counts for payments that start after that.`}
             </p>
             <Field
               label="New fee, in percent"
@@ -114,6 +121,7 @@ export function Terms({
               label="Why another fee?"
               hint="Only colleagues read this."
             />
+            {isAdmin && <NewCodeField isFirst={false} />}
           </AuthForm>
           {cancel}
         </Dialog>
@@ -123,11 +131,12 @@ export function Terms({
           <LimitsForm
             now={{ payment_limit, daily_limit }}
             isAsked={limits_request !== null}
+            isAdmin={isAdmin}
             onSend={(body) =>
               send("limits", body, ({ limits_request }) =>
                 limits_request
                   ? WAITS
-                  : "The limits are lower now. The owner gets an email.",
+                  : "The limits have changed. The owner gets an email.",
               )
             }
           />
@@ -154,11 +163,13 @@ const typed = (amount: number) =>
 function LimitsForm({
   now,
   isAsked,
+  isAdmin,
   onSend,
 }: {
   now: Limits;
   /** Higher ones wait for a colleague already */
   isAsked: boolean;
+  isAdmin: boolean;
   onSend: (body: object) => Promise<void>;
 }) {
   const [payment, setPayment] = useState(typed(now.payment_limit));
@@ -169,9 +180,23 @@ function LimitsForm({
     (payment_limit ?? 0) > now.payment_limit ||
     (daily_limit ?? 0) > now.daily_limit;
 
+  function howItWorks() {
+    if (!isHigher) return "Lower limits work at once, without a colleague.";
+    if (isAdmin) return "Higher limits work at once, with a new code.";
+    return isAsked
+      ? "Higher limits wait for a colleague already. Only lower ones are possible now."
+      : "Higher limits need a colleague, who has 7 days to approve them.";
+  }
+
   return (
     <AuthForm
-      submit={isHigher ? "Ask a colleague" : "Lower them now"}
+      submit={
+        !isHigher
+          ? "Lower them now"
+          : isAdmin
+            ? "Change them"
+            : "Ask a colleague"
+      }
       onSend={async (fields) => {
         if (payment_limit === null || daily_limit === null) {
           throw new ApiError("Write amounts in cedis, like 1000 or 1,000.50.");
@@ -181,6 +206,7 @@ function LimitsForm({
           daily_limit,
           seen: now,
           reason: typedReason(fields),
+          code: fields.code,
         });
       }}
     >
@@ -204,16 +230,13 @@ function LimitsForm({
         onChange={(event) => setDay(event.target.value)}
       />
       <p role="status" className="font-medium">
-        {isHigher
-          ? isAsked
-            ? "Higher limits wait for a colleague already. Only lower ones are possible now."
-            : "Higher limits need a colleague, who has 7 days to approve them."
-          : "Lower limits work at once, without a colleague."}
+        {howItWorks()}
       </p>
       <ReasonField
         label="Why other limits?"
         hint="Only colleagues read this. The owner gets an email with the new limits."
       />
+      {isAdmin && isHigher && <NewCodeField isFirst={false} />}
     </AuthForm>
   );
 }

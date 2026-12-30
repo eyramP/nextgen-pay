@@ -106,7 +106,6 @@ async def remove_colleague(
     await service.use_code(admin, code, session)
     was, colleague.staff_role = colleague.staff_role, None
     await changes.end_those_of(colleague, session)
-    await changes.end_those_about(colleague, session)
     await _forget_sign_in(colleague, session)
     record(
         admin.id,

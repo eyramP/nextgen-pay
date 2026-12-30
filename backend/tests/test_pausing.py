@@ -66,8 +66,10 @@ async def pause(who, shop, level="payouts", reason=REASON, about_fraud=False):
     )
 
 
-async def ask(who, shop, reason="They sent a new address"):
-    return await who[0].post(f"{staff_shop(shop)}/continue", json={"reason": reason})
+async def ask(who, shop, reason="They sent a new address", code=None):
+    return await who[0].post(
+        f"{staff_shop(shop)}/continue", json={"reason": reason, "code": code}
+    )
 
 
 async def to_do(who) -> dict:
@@ -477,8 +479,9 @@ async def test_taking_it_back(kojo, efua, shop, asked, db):
     assert (await log(db))[-1] == "change_taken_back"
 
 
-async def test_one_open_request_for_each_shop(kojo, efua, shop, asked):
-    for who in (kojo, efua):
+async def test_one_open_request_for_each_shop(outbox, kojo, shop, asked):
+    adwoa = await someone(outbox, "adwoa", StaffRole.COMPLIANCE, "10.0.0.7")
+    for who in (kojo, adwoa):
         assert (await ask(who, shop)).status_code == 409
 
 
@@ -503,7 +506,7 @@ async def test_it_ends_after_7_days(kojo, efua, shop, asked, monkeypatch):
 
 @pytest.mark.parametrize("role", [None, StaffRole.SUPPORT, StaffRole.FINANCE])
 async def test_it_ends_when_the_person_who_asked_loses_the_role(
-    efua, asked, shop, db, role
+    efua, asked, shop, db, role, outbox
 ):
     await db.exec(
         update(User)
@@ -513,7 +516,8 @@ async def test_it_ends_when_the_person_who_asked_loses_the_role(
     await db.commit()
     assert (await to_do(efua))["waiting"] == []
     assert (await approve(efua, asked)).status_code == 409
-    assert (await ask(efua, shop)).status_code == 201
+    adwoa = await someone(outbox, "adwoa", StaffRole.COMPLIANCE, "10.0.0.7")
+    assert (await ask(adwoa, shop)).status_code == 201
 
 
 async def test_it_stays_ended_when_they_get_the_role_back(kojo, efua, shop, asked):
@@ -537,7 +541,7 @@ async def test_it_cannot_be_approved_when_the_pause_changed(kojo, efua, ama, sho
     assert r.status_code == 409 and "changed" in r.json()["detail"]["message"]
     assert (await pay(ama, shop)).status_code == 409
     assert (await to_do(kojo))["mine"][0]["status"] == "ended"
-    assert (await ask(efua, shop)).status_code == 201
+    assert (await ask(kojo, shop)).status_code == 201
 
 
 async def test_two_approvals_at_once_make_the_change_once(

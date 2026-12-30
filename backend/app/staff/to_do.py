@@ -67,10 +67,8 @@ async def see(user: User, ids: list[str], session: AsyncSession) -> None:
         await session.commit()
 
 
-# Before the name of the shop or colleague
+# Before the name of the shop
 _ASKED = {
-    ChangeKind.COLLEAGUE: "New colleague: {}",
-    ChangeKind.ROLE: "Another role for {}",
     ChangeKind.CONTINUE: "Let {} continue",
     ChangeKind.FEE: "Another fee for {}",
     ChangeKind.LIMITS: "New limits for {}",
@@ -120,10 +118,9 @@ def _card(id: uuid.UUID | str) -> str:
 
 
 def _asked(change: ChangeView) -> BellLine:
-    name = change.shop.business_name if change.shop else change.colleague
     return BellLine(
         id=str(change.id),
-        title=_ASKED[change.kind].format(name),
+        title=_ASKED[change.kind].format(change.shop.business_name),
         path=_card(change.id),
         created_at=change.at,
     )

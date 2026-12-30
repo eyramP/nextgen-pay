@@ -32,17 +32,16 @@ The role is `support`, `compliance`, `finance` or `admin`. They need an email ad
 a shop's team. On your own computer the email arrives at http://localhost:8025.
 
 Once there are two admins, the command refuses in production. An admin then opens **Our staff**, presses
-**Add a colleague** and gives a reason. Another admin finds it under **To do** and approves it with a new
-code. Only then the new colleague gets an email to choose a password. Its link works for 48 hours.
+**Add a colleague**, gives a reason and enters a new code. The new colleague gets an email to choose a
+password at once. Its link works for 48 hours.
 Elsewhere, such as on your own computer, the command keeps working.
 
 ## Another role, or leaving
 
-Both are under **Our staff**:
+Both are under **Our staff**. Each takes one admin and a new code, and works at once:
 
-- **Change role** needs a second admin too. It counts from the colleague's next click.
-- **Remove** takes one admin and a new code, and works at once. The colleague is signed out everywhere.
-  Their open requests, those about them, and their first approvals of large payouts end. What they did
+- **Change role** counts from the colleague's next click. What they asked for and may no longer do ends.
+- **Remove** signs the colleague out everywhere. Their open requests and their first approvals of large payouts end. What they did
   stays in the log. Someone who comes back starts as new.
 
 There must always be two admins who can sign in, so the last two can't be removed or get another role. An
@@ -80,15 +79,18 @@ make reset-authenticator args="ama@example.com"
 
 ## Helping a shop
 
-Everyone who works here can find a shop under **Shops**, by its name, its code, the owner's email or
-a payment's reference. Its page shows the team, balance, fee, limits, payments, payouts, refunds and
-what colleagues did before.
+Everyone who works here sees the shops under **Shops**, newest first: only their name, code, when they
+joined, and a status: **Active**, **Payouts paused**, or **Paused** when new payments are paused too,
+with **Papers waiting** next to it when a business waits for a check. The filters **Paused** and
+**Papers waiting** show only those. The search above the list finds a shop by its name, its code, the
+owner's email or a payment's reference. A shop's page shows the team, balance, fee, limits, payments,
+payouts, refunds and what colleagues did before.
 
 - Phone and account numbers are partly hidden, also in what the server sends.
 - Nobody here can take a payment, make a refund or sign in for a shop.
 - **Notes** are for colleagues, and the shop never sees them. They can't be changed or removed, so leave
   out phone numbers, account numbers and codes.
-- Every search and every opened shop is saved in the log first. An email, phone or account number that
+- Every search and every opened shop is saved in the log first. Looking at the list isn't. An email, phone or account number that
   was searched for is partly hidden there.
 
 ## Pausing a shop
@@ -126,7 +128,7 @@ Payouts of more than GHS 20,000 wait under **To do** for finance and admins. The
 made up, what the shop is usually paid, and since when its account is in use.
 
 - **Approving** takes a new code from the app, and sends the money at once to the account in use. It
-  can't be taken back. Above GHS 100,000 two people have to approve.
+  can't be taken back. Above GHS 100,000 two people have to approve, or one admin.
 - When the shop's account changes, or someone who approved loses the role, it has to be approved again.
   It can't be approved without an account that works, or while the shop's payouts are paused.
 - **Refusing** takes a reason. The money goes back to the shop's balance and its payouts are paused. The
@@ -136,10 +138,11 @@ made up, what the shop is usually paid, and since when its account is in use.
 
 Under **Fee and limits** on a shop's page:
 
-- **The fee**: finance and admins ask for another one, from 0% to 5%, and a colleague approves it. It
+- **The fee**, from 0% to 5%: finance asks for another one and a colleague approves it. It
   counts for payments that start afterwards. Earlier payments keep their fee.
 - **The limits** for one payment and for a day: compliance and admins change them. Lower ones work at
   once. When either one goes up, a colleague has to approve it.
+- **An admin** needs no colleague for either, only a new code.
 - The owner gets an email with the old and new values, without the reason.
 
 ## Holidays
@@ -164,9 +167,13 @@ check](running.md#the-daily-money-check).
 
 ## What needs a colleague
 
-Letting a shop continue, another fee, higher limits, a new colleague and another role take two people. One asks, with a reason. Another
+Letting a shop continue, another fee and higher limits take two people. One asks, with a reason. Another
 one who may do it too finds it under **To do**, and approves it with a new code from their app or refuses
 it with a reason.
+
+**Admins need nobody.** What they change works at once, with a reason and a new code from their app. It is
+in the log as "Changed without a colleague", and it ends what a colleague asked for about the same thing.
+So one admin alone can change fees, limits and roles and send any payout: give this role to few people.
 
 - Nobody can answer their own request, but they can take it back.
 - A request ends after 7 days, when the person who asked loses the role, or when what it would
@@ -196,11 +203,11 @@ approve. Nothing in it is real, the certificate says so itself, and no other sho
 
 1. Follow [Before the first one](#before-the-first-one), if you haven't yet. The command needs
    `ENCRYPTION_KEY` too.
-2. Make two colleagues, because some things need a second person:
+2. Make two colleagues, one to ask for something and one to approve it:
 
    ```bash
    make staff args="efua@example.com admin Efua Owusu"
-   make staff args="kojo@example.com admin Kojo Asante"
+   make staff args="kojo@example.com finance Kojo Asante"
    ```
 
 3. Open both emails at http://localhost:8025 and [sign in](#signing-in) as each of them. Use two
@@ -213,9 +220,9 @@ approve. Nothing in it is real, the certificate says so itself, and no other sho
 
 5. As Efua, open **To do**. Look at the large payout and approve it, then open the business and its
    certificate and approve that too. Each takes a new code from the app, so wait for the next one.
-6. To show a second person: as Efua, open the shop and ask for another fee. She can't approve it
-   herself. As Kojo, press the bell and approve it.
-7. As an admin, open **Activity** to show that all of it was saved.
+6. To show a second person: as Kojo, open the shop and ask for another fee. Finance can't approve
+   its own request. As Efua, press the bell and approve it.
+7. As Efua, open **Activity** to show that all of it was saved.
 
 Run `make practice` again before the next demo. It fills the days since, and brings back a payout and a
 business to check when they were decided. Its limits are reset, and a pause ends. A fee you changed

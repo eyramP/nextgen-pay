@@ -1,5 +1,6 @@
 """Finding and opening any shop, to help it. Nothing here can take its money, make a
-refund or sign in as the shop, and every look is in the log before anything is shown."""
+refund or sign in as the shop. Every search and every opened shop is in the log before
+anything is shown. The list is not, so it holds nothing private."""
 
 import re
 import uuid
@@ -10,7 +11,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from backend.app.auth.deps import DbSession
+from backend.app.auth.deps import CurrentSession, DbSession
 from backend.app.auth.models import StaffRole, User, utc_now
 from backend.app.auth.service import full_names
 from backend.app.core.errors import api_error
@@ -18,7 +19,6 @@ from backend.app.ledger.service import merchant_balance
 from backend.app.merchants import pausing
 from backend.app.merchants import service as merchants
 from backend.app.merchants.models import Merchant, MerchantRole, Paused
-from backend.app.merchants.terms import Limits
 from backend.app.payments import refunds
 from backend.app.payments.schema import PaymentPage, PaymentView
 from backend.app.payments.service import list_payments, shops_by_reference
@@ -31,8 +31,11 @@ from backend.app.staff.activity import record, without_private_parts
 from backend.app.staff.deps import require_staff
 from backend.app.staff.models import Activity, ChangeKind, Event, ShopNote
 from backend.app.staff.schema import (
+    AskOrDo,
     FoundShop,
     FoundShops,
+    ListedShop,
+    ListedShops,
     LogPage,
     NewFee,
     NewLimits,
@@ -40,7 +43,6 @@ from backend.app.staff.schema import (
     NewPause,
     Note,
     Notes,
-    Reason,
     Search,
     ShopPage,
     ShopRefund,
@@ -53,20 +55,19 @@ from backend.app.staff.schema import (
 router = APIRouter(prefix="/staff/shops", tags=["staff"])
 
 # Finance only when it was refusing a payout that paused it
-CanContinue = Annotated[
-    User,
-    Depends(require_staff(StaffRole.COMPLIANCE, StaffRole.ADMIN, StaffRole.FINANCE)),
-]
+can_continue = Depends(
+    require_staff(StaffRole.COMPLIANCE, StaffRole.ADMIN, StaffRole.FINANCE)
+)
+can_change_fee = Depends(require_staff(StaffRole.FINANCE, StaffRole.ADMIN))
+can_change_limits = Depends(require_staff(StaffRole.COMPLIANCE, StaffRole.ADMIN))
 CanPause = Annotated[
     User, Depends(require_staff(StaffRole.COMPLIANCE, StaffRole.ADMIN))
 ]
-CanAskFee = Annotated[User, Depends(require_staff(StaffRole.FINANCE, StaffRole.ADMIN))]
-CanChangeLimits = CanPause
 AnyStaff = Annotated[User, Depends(require_staff(*StaffRole))]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Line = Annotated[int | None, Query(ge=1, lt=2**63)]
 
-SEARCH_SIZE = 25
+PAGE_SIZE = 25
 # The lists on a shop's page belong to one visit for this long
 VISIT = timedelta(hours=1)
 
@@ -80,6 +81,30 @@ def _searched(text: str) -> str:
     return without_private_parts(text, shortest=7)
 
 
+@router.get("")
+async def list_shops(
+    user: AnyStaff,
+    session: DbSession,
+    show: merchants.Show = merchants.Show.ALL,
+    before: uuid.UUID | None = None,
+) -> ListedShops:
+    found, next = await merchants.list_shops(show, before, PAGE_SIZE, session)
+    return ListedShops(
+        shops=[
+            ListedShop(
+                id=shop.id,
+                code=shop.code,
+                business_name=shop.business_name,
+                created_at=shop.created_at,
+                paused=shop.paused,
+                papers_wait=papers_wait,
+            )
+            for shop, papers_wait in found
+        ],
+        next=next,
+    )
+
+
 @router.post("/search")
 async def search(data: Search, user: AnyStaff, session: DbSession) -> FoundShops:
     record(
@@ -90,7 +115,7 @@ async def search(data: Search, user: AnyStaff, session: DbSession) -> FoundShops
     )
     await session.commit()
     found, next = await merchants.search(
-        data.text, shops_by_reference(data.text), data.after, SEARCH_SIZE, session
+        data.text, shops_by_reference(data.text), data.after, PAGE_SIZE, session
     )
     owners = await merchants.list_team(
         [shop.id for shop in found], session, MerchantRole.OWNER
@@ -219,42 +244,43 @@ async def pause_shop(
     return await _state(shop, session)
 
 
-@router.post("/{merchant_id}/continue", status_code=status.HTTP_201_CREATED)
-async def ask_to_continue(
-    merchant_id: uuid.UUID, data: Reason, user: CanContinue, session: DbSession
+@router.post(
+    "/{merchant_id}/continue",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_continue],
+)
+async def let_continue(
+    merchant_id: uuid.UUID, data: AskOrDo, signed_in: CurrentSession, session: DbSession
 ) -> ShopState:
-    """A colleague has to approve it"""
+    """A colleague has to approve it, but not for an admin. The same for the other two"""
     await _find(merchant_id, session)
-    shop = await changes.ask_to_continue(user, merchant_id, data.reason, session)
+    shop = await changes.let_continue(*signed_in, merchant_id, data, session)
     return await _state(shop, session)
 
 
-@router.post("/{merchant_id}/fee", status_code=status.HTTP_201_CREATED)
-async def ask_for_fee(
-    merchant_id: uuid.UUID, data: NewFee, user: CanAskFee, session: DbSession
+@router.post(
+    "/{merchant_id}/fee",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_change_fee],
+)
+async def change_fee(
+    merchant_id: uuid.UUID, data: NewFee, signed_in: CurrentSession, session: DbSession
 ) -> ShopState:
-    """A colleague has to approve it"""
     await _find(merchant_id, session)
-    shop = await changes.ask_for_fee(
-        user, merchant_id, data.fee_bps, data.reason, session
-    )
+    shop = await changes.change_fee(*signed_in, merchant_id, data, session)
     return await _state(shop, session)
 
 
-@router.post("/{merchant_id}/limits")
+@router.post("/{merchant_id}/limits", dependencies=[can_change_limits])
 async def change_limits(
-    merchant_id: uuid.UUID, data: NewLimits, user: CanChangeLimits, session: DbSession
+    merchant_id: uuid.UUID,
+    data: NewLimits,
+    signed_in: CurrentSession,
+    session: DbSession,
 ) -> ShopState:
-    """At once, or a colleague has to approve it when one of them goes up"""
+    """For everyone at once when neither goes up"""
     await _find(merchant_id, session)
-    shop = await changes.change_limits(
-        user,
-        merchant_id,
-        Limits(data.payment_limit, data.daily_limit),
-        Limits(data.seen.payment_limit, data.seen.daily_limit),
-        data.reason,
-        session,
-    )
+    shop = await changes.change_limits(*signed_in, merchant_id, data, session)
     return await _state(shop, session)
 
 

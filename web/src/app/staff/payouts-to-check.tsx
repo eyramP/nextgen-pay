@@ -251,7 +251,7 @@ function Refuse({ payout, close, say }: AnswerProps) {
           The money goes back to the shop&apos;s balance
           {paused
             ? ". Its payouts are paused already."
-            : ", and its payouts are paused. Letting them continue takes two people."}
+            : ", and its payouts are paused. Letting them continue takes an admin, or two others."}
         </p>
         <WhyFields
           readsIt={

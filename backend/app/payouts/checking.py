@@ -34,7 +34,10 @@ CHECKERS = {StaffRole.FINANCE, StaffRole.ADMIN}
 MOST_WAITING = 50
 
 
-def checks_needed(payout: Payout) -> int:
+def checks_needed(payout: Payout, by: User) -> int:
+    """When this person approves it. An admin needs nobody else"""
+    if by.staff_role == StaffRole.ADMIN:
+        return 1
     return 2 if payout.amount > settings.TWO_CHECKS_ABOVE else 1
 
 
@@ -94,7 +97,8 @@ async def approve(
 ) -> None:
     """Commits. After the last one it is sent at once"""
     now = utc_now()
-    session.add(
+    # An admin may have done it before, in another role
+    await session.merge(
         PayoutApproval(payout_id=payout.id, user_id=user_id, account_id=account.id)
     )
     if is_last:

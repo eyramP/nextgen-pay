@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { AuthForm, Field } from "@/components/auth-form";
@@ -11,12 +11,14 @@ import { SEARCH_PATH, staffShopPath, type FoundShops } from "@/lib/staff";
 
 const COLUMNS = "sm:grid sm:grid-cols-[2fr_8rem_2fr] sm:gap-x-6";
 
-/** The text goes along in the request. In the address it could end up in logs. */
-export function ShopSearch() {
+/** What it finds takes the place of the list. The text goes along in the request. In the
+ * address it could end up in logs. */
+export function ShopSearch({ children }: { children: ReactNode }) {
   const [found, setFound] = useState<FoundShops & { text: string }>();
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const rows = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   // Only the reply to the latest question is shown
   const asked = useRef(0);
 
@@ -43,6 +45,17 @@ export function ShopSearch() {
     } finally {
       if (mine === asked.current) setLoadingMore(false);
     }
+  }
+
+  function showList() {
+    asked.current++;
+    flushSync(() => {
+      setFound(undefined);
+      setLoadingMore(false);
+      setError("");
+    });
+    // The button is gone now
+    list.current?.focus({ preventScroll: true });
   }
 
   return (
@@ -133,6 +146,24 @@ export function ShopSearch() {
           {loadingMore ? "Loading…" : error ? "Try again" : "Show more"}
         </Button>
       )}
+      {found && (
+        <Button
+          variant="outline"
+          className="h-11 self-start px-4"
+          onClick={showList}
+        >
+          Back to the list
+        </Button>
+      )}
+      {/* Kept, so it is as it was afterwards */}
+      <div
+        ref={list}
+        hidden={found !== undefined}
+        tabIndex={-1}
+        className="outline-none"
+      >
+        {children}
+      </div>
     </>
   );
 }

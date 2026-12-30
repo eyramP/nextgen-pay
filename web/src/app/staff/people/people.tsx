@@ -26,7 +26,7 @@ const ACTIONS = [
   { what: "remove", name: "Remove" },
 ] as const;
 
-/** Who works for us. Adding someone and changing a role wait for another admin */
+/** Who works for us. Each change works at once, and takes a new code */
 export function People({ people, me }: { people: Person[]; me: string }) {
   const { say, clear, line } = useDone();
   const [open, setOpen] = useState<Open | null>(null);
@@ -123,13 +123,20 @@ function OpenForm({
   if (open.what === "add") {
     return (
       <AuthForm
-        submit="Ask another admin"
+        submit="Add them"
         onSend={(fields) => {
-          const { email, first_name, last_name, role } = fields;
+          const { email, first_name, last_name, role, code } = fields;
           return send(
             "",
-            { email, first_name, last_name, role, reason: typedReason(fields) },
-            `Another admin has to approve ${first_name} ${last_name}. They find it under To do.`,
+            {
+              email,
+              first_name,
+              last_name,
+              role,
+              code,
+              reason: typedReason(fields),
+            },
+            `${first_name} ${last_name} was added, and gets an email.`,
           );
         }}
       >
@@ -137,7 +144,7 @@ function OpenForm({
           label="Email"
           name="email"
           type="email"
-          hint="Not one that is in a shop's team."
+          hint="They get a link here to choose a password. It can't be in a shop's team."
           autoComplete="off"
           maxLength={255}
           autoFocus
@@ -156,6 +163,7 @@ function OpenForm({
         />
         <Roles />
         <WhyField />
+        <NewCodeField isFirst={false} />
       </AuthForm>
     );
   }
@@ -163,17 +171,23 @@ function OpenForm({
   if (open.what === "role") {
     return (
       <AuthForm
-        submit="Ask another admin"
+        submit="Change the role"
         onSend={(fields) =>
           send(
             `/${id}/role`,
-            { role: fields.role, reason: typedReason(fields) },
-            `Another admin has to approve the new role of ${name}.`,
+            {
+              role: fields.role,
+              code: fields.code,
+              reason: typedReason(fields),
+            },
+            `${name} is now ${fields.role}.`,
           )
         }
       >
+        <p>It works at once. What they asked for and may no longer do ends.</p>
         <Roles now={role} />
         <WhyField />
+        <NewCodeField isFirst={false} />
       </AuthForm>
     );
   }
@@ -216,10 +230,7 @@ function OpenForm({
 }
 
 const WhyField = () => (
-  <ReasonField
-    label="Reason"
-    hint="The other admin reads it, and it's kept in the log."
-  />
+  <ReasonField label="Reason" hint="It's kept in the log." />
 );
 
 /** Without the one they have now */

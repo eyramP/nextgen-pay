@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { PAUSED, type Pause, type ShopState } from "@/lib/staff";
 import { dateAndTime } from "@/lib/time";
 
+import { NewCodeField } from "../../new-code";
 import { ReasonField, typedReason } from "../../reason";
 import { typedWhy, WhyFields } from "../../why";
 import { Section } from "./lists";
@@ -24,6 +25,7 @@ export function Pausing({
   first,
   canPause,
   canContinue,
+  isAdmin,
 }: {
   name: string;
   path: string;
@@ -31,6 +33,8 @@ export function Pausing({
   canPause: boolean;
   /** Also finance, when refusing a payout paused it */
   canContinue: boolean;
+  /** Then nobody has to approve it */
+  isAdmin: boolean;
 }) {
   const { state, open, show, close, send, line, cancel } = useShop<
     "pause" | "continue"
@@ -66,13 +70,13 @@ export function Pausing({
       )}
       {(canPause || mayContinue) && (
         <div className="flex flex-wrap gap-3">
-          {pause && !request && mayContinue && (
+          {pause && mayContinue && (isAdmin || !request) && (
             <Button
               variant="outline"
               className="h-11 px-4"
               onClick={show("continue")}
             >
-              Ask to let it continue
+              {isAdmin ? "Let it continue" : "Ask to let it continue"}
             </Button>
           )}
           {canPause && pause?.level !== "all" && (
@@ -97,17 +101,27 @@ export function Pausing({
         </Dialog>
       )}
       {open === "continue" && (
-        <Dialog title={`Ask to let ${name} continue?`} onClose={close}>
+        <Dialog
+          title={
+            isAdmin ? `Let ${name} continue?` : `Ask to let ${name} continue?`
+          }
+          onClose={close}
+        >
           <p>
-            It stays paused until a colleague approves this. They have 7 days.
+            {isAdmin
+              ? "It works at once, and the owner gets an email."
+              : "It stays paused until a colleague approves this. They have 7 days."}
           </p>
           <AuthForm
-            submit="Ask a colleague"
+            submit={isAdmin ? "Let it continue" : "Ask a colleague"}
             onSend={(fields) =>
               send(
                 "continue",
-                { reason: typedReason(fields) },
-                () => "Your request is waiting for a colleague.",
+                { reason: typedReason(fields), code: fields.code },
+                ({ request }) =>
+                  request
+                    ? "Your request is waiting for a colleague."
+                    : "The shop can continue.",
               )
             }
           >
@@ -115,6 +129,7 @@ export function Pausing({
               label="Why can it continue?"
               hint="Only colleagues read this."
             />
+            {isAdmin && <NewCodeField isFirst={false} />}
           </AuthForm>
           {cancel}
         </Dialog>

@@ -71,11 +71,11 @@ async def approve_payout(
         for approval, by in await checking.approvals({payout.id}, session)
         if approval.account_id == account.id
     ]
-    if user.id in before:
+    needed = checking.checks_needed(payout, user)
+    if user.id in before and needed > 1:
         raise api_error(409, "You approved this already", "It waits for a colleague")
     # Before any change, because a wrong code is saved in the log
     await use_code(user, data.code, session)
-    needed = checking.checks_needed(payout)
     is_last = len(before) + 1 >= needed
     detail = cedis(payout.amount)
     if needed > 1:
@@ -140,9 +140,10 @@ async def list_to_check(user: User, session: AsyncSession) -> list[PayoutToCheck
             if found.account
             else None,
             usual=found.usual,
-            checks_needed=checking.checks_needed(found.payout),
+            checks_needed=checking.checks_needed(found.payout, user),
             approved_by=[f"{u.first_name} {u.last_name}" for u in found.approved_by],
-            approved_by_me=user.id in {u.id for u in found.approved_by},
+            approved_by_me=checking.checks_needed(found.payout, user) > 1
+            and user.id in {u.id for u in found.approved_by},
         )
         for found in waiting
     ]

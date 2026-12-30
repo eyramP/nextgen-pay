@@ -12,6 +12,7 @@ import {
   canAskFee,
   canChangeLimits,
   canPause,
+  isAdmin,
   staffShopPath,
   type LogPage,
   type Notes,
@@ -38,7 +39,7 @@ export default function ShopPage({ params }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <TextLink href="/staff/shops">Back to the search</TextLink>
+        <TextLink href="/staff/shops">Back to the shops</TextLink>
       </div>
       <Suspense fallback={<p role="status">Loading the shop…</p>}>
         <Shop params={params} />
@@ -120,6 +121,7 @@ async function Shop({ params }: Pick<Props, "params">) {
         first={shop}
         canPause={canPause(staff_role)}
         canContinue={staff_role === "finance"}
+        isAdmin={isAdmin(staff_role)}
       />
       <Terms
         key={`terms ${activity.lines[0]?.id}`}
@@ -128,6 +130,7 @@ async function Shop({ params }: Pick<Props, "params">) {
         first={shop}
         canAskFee={canAskFee(staff_role)}
         canChangeLimits={canChangeLimits(staff_role)}
+        isAdmin={isAdmin(staff_role)}
       />
       {!shop.papers && (
         <Section title="Business papers">

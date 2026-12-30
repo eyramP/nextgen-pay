@@ -1,4 +1,5 @@
 """Changes that need a second person: one asks, and a colleague approves or refuses.
+An admin needs nobody, only a new code, and makes them at once.
 
 A request ends by itself after a week, when the person who asked may no longer ask for
 it, or when what it would change has changed. That follows from the records each time,
@@ -26,7 +27,15 @@ from backend.app.payouts.checking import CHECKERS, forget_approvals
 from backend.app.staff import roles
 from backend.app.staff.activity import record, without_private_parts
 from backend.app.staff.models import ChangeKind, ChangeStatus, Event, StaffChange
-from backend.app.staff.schema import ChangeView, NewColleague, ShopName
+from backend.app.staff.schema import (
+    AskOrDo,
+    ChangeView,
+    NewColleague,
+    NewFee,
+    NewLimits,
+    NewRole,
+    ShopName,
+)
 from backend.app.staff.service import lock_people, use_code
 
 LASTS = timedelta(days=7)
@@ -41,6 +50,9 @@ ROLES = {
     ChangeKind.COLLEAGUE: {StaffRole.ADMIN},
     ChangeKind.ROLE: {StaffRole.ADMIN},
 }
+
+# Only admins make these, so nobody asks for them. Requests from when they did have ended
+_NEVER_ASKED = {ChangeKind.COLLEAGUE, ChangeKind.ROLE}
 
 # What a request is about: a shop, a colleague, or nobody yet who works here
 About = Merchant | User | None
@@ -117,7 +129,8 @@ def _status(change: StaffChange, asker: User, about: About) -> ChangeStatus:
         return ChangeStatus(change.outcome)
     kind = ChangeKind(change.kind)
     if (
-        utc_now() >= change.created_at + LASTS
+        kind in _NEVER_ASKED
+        or utc_now() >= change.created_at + LASTS
         or asker.staff_role not in _roles(kind, about)
         or change.old != _now(kind, about)
     ):
@@ -145,43 +158,53 @@ def _record(change: StaffChange, event: Event, by: User, reason: str, session) -
     )
 
 
-async def ask_to_continue(
-    user: User, shop_id: uuid.UUID, reason: str, session: AsyncSession
+async def let_continue(
+    user: User,
+    session_id: uuid.UUID,
+    shop_id: uuid.UUID,
+    data: AskOrDo,
+    session: AsyncSession,
 ) -> Merchant:
-    shop = await lock_merchant(shop_id, session)
+    shop = await _lock_shop(user, session_id, shop_id, session)
     _check_role(user, ChangeKind.CONTINUE, shop)
     if shop.paused == Paused.NOTHING:
         raise api_error(409, "This shop isn't paused", "Reload the page to see it")
-    await _ask(
-        user, ChangeKind.CONTINUE, shop, {"level": Paused.NOTHING}, reason, session
-    )
+    new = {"level": Paused.NOTHING}
+    await _ask_or_do(user, ChangeKind.CONTINUE, shop, new, data, session)
     return shop
 
 
-async def ask_for_fee(
-    user: User, shop_id: uuid.UUID, fee_bps: int, reason: str, session: AsyncSession
+async def change_fee(
+    user: User,
+    session_id: uuid.UUID,
+    shop_id: uuid.UUID,
+    data: NewFee,
+    session: AsyncSession,
 ) -> Merchant:
-    terms.check_fee(fee_bps)
-    shop = await lock_merchant(shop_id, session)
-    if fee_bps == shop.fee_bps:
+    terms.check_fee(data.fee_bps)
+    shop = await _lock_shop(user, session_id, shop_id, session)
+    _check_role(user, ChangeKind.FEE, shop)
+    if data.fee_bps == shop.fee_bps:
         raise api_error(409, "That is the shop's fee already")
-    await _ask(user, ChangeKind.FEE, shop, {"fee_bps": fee_bps}, reason, session)
+    new = {"fee_bps": data.fee_bps}
+    await _ask_or_do(user, ChangeKind.FEE, shop, new, data, session)
     return shop
 
 
 async def change_limits(
     user: User,
+    session_id: uuid.UUID,
     shop_id: uuid.UUID,
-    new: Limits,
-    seen: Limits,
-    reason: str,
+    data: NewLimits,
     session: AsyncSession,
 ) -> Merchant:
-    """At once when neither goes up. Otherwise it asks a colleague"""
+    """At once when neither goes up. Otherwise it is like the other changes"""
+    new = Limits(data.payment_limit, data.daily_limit)
     terms.check_limits(new)
-    shop = await lock_merchant(shop_id, session)
+    shop = await _lock_shop(user, session_id, shop_id, session)
+    _check_role(user, ChangeKind.LIMITS, shop)
     old = Limits.of(shop)
-    if old != seen:
+    if old != Limits(data.seen.payment_limit, data.seen.daily_limit):
         raise api_error(
             409,
             "The shop's limits have changed since you opened this page",
@@ -190,34 +213,33 @@ async def change_limits(
     if new == old:
         raise api_error(409, "Those are the shop's limits already")
     if new.is_higher_than(old):
-        await _ask(user, ChangeKind.LIMITS, shop, asdict(new), reason, session)
+        await _ask_or_do(user, ChangeKind.LIMITS, shop, asdict(new), data, session)
         return shop
     record(
         user.id,
         Event.LIMITS_LOWERED,
         session,
         merchant_id=shop.id,
-        detail=f"{new.in_log(old)}. {without_private_parts(reason)}",
+        detail=f"{new.in_log(old)}. {without_private_parts(data.reason)}",
     )
     await terms.save_limits(shop, new, session)
     return shop
 
 
-async def ask_for_colleague(
+async def add_colleague(
     user: User, session_id: uuid.UUID, new: NewColleague, session: AsyncSession
 ) -> None:
     await _lock_admin(user, session_id, set(), session)
     await roles.find_free(new.email, session)
-    person = new.model_dump(mode="json", exclude={"reason"})
-    await _ask(user, ChangeKind.COLLEAGUE, None, person, new.reason, session)
+    person = new.model_dump(mode="json", exclude=set(AskOrDo.model_fields))
+    await _ask_or_do(user, ChangeKind.COLLEAGUE, None, person, new, session)
 
 
-async def ask_for_role(
+async def change_role(
     user: User,
     session_id: uuid.UUID,
     colleague_id: uuid.UUID,
-    role: StaffRole,
-    reason: str,
+    data: NewRole,
     session: AsyncSession,
 ) -> None:
     if colleague_id == user.id:
@@ -226,10 +248,20 @@ async def ask_for_role(
     colleague = people.get(colleague_id)
     if colleague is None or colleague.staff_role is None:
         raise api_error(404, "Not found")
-    if colleague.staff_role == role:
+    if colleague.staff_role == data.role:
         raise api_error(409, "That is their role already")
     await roles.check_admins_stay(colleague, session)
-    await _ask(user, ChangeKind.ROLE, colleague, {"role": role.value}, reason, session)
+    new = {"role": data.role.value}
+    await _ask_or_do(user, ChangeKind.ROLE, colleague, new, data, session)
+
+
+async def _lock_shop(
+    user: User, session_id: uuid.UUID, shop_id: uuid.UUID, session: AsyncSession
+) -> Merchant:
+    """And who changes it, so their role and their codes can't change meanwhile"""
+    shop = await lock_merchant(shop_id, session)
+    await lock_people(user, session_id, set(), set(StaffRole), session)
+    return shop
 
 
 async def _lock_admin(
@@ -239,18 +271,28 @@ async def _lock_admin(
     return await lock_people(user, session_id, colleagues, {StaffRole.ADMIN}, session)
 
 
-async def _ask(
+async def _ask_or_do(
     user: User,
     kind: ChangeKind,
     about: About,
     new: dict,
-    reason: str,
+    data: AskOrDo,
     session: AsyncSession,
 ) -> None:
-    """Needs the shop or the roles locked, so there is never more than one open request
-    of a kind"""
+    """Commits. Needs the shop or the roles locked, so there is never more than one open
+    request of a kind, and the user"""
     shop_id = about.id if isinstance(about, Merchant) else None
     colleague_id = about.id if isinstance(about, User) else None
+    is_admin = user.staff_role == StaffRole.ADMIN
+    if is_admin:
+        if data.code is None:
+            raise api_error(
+                400,
+                "This needs a new code from your app",
+                "Reload the page to enter it",
+            )
+        # Before any change, because a wrong code is saved in the log
+        await use_code(user, data.code, session)
     same = select(StaffChange, User).join(
         User, col(User.id) == col(StaffChange.asked_by)
     )
@@ -263,7 +305,7 @@ async def _ask(
     if kind == ChangeKind.COLLEAGUE:
         same = same.where(col(StaffChange.new)["email"].astext == new["email"])
     for change, asker in (await session.exec(same)).all():
-        if _status(change, asker, about) == ChangeStatus.WAITING:
+        if not is_admin and _status(change, asker, about) == ChangeStatus.WAITING:
             raise api_error(
                 409, "Someone already asked for this", "It waits for a colleague"
             )
@@ -275,12 +317,16 @@ async def _ask(
         about_user_id=colleague_id,
         old=_now(kind, about),
         new=new,
-        reason=reason,
+        reason=data.reason,
         asked_by=user.id,
         created_at=utc_now(),
     )
+    if is_admin:
+        # Only in the log, because nobody asked for anything
+        await _make(change, about, Event.CHANGE_MADE, user, session)
+        return
     session.add(change)
-    _record(change, Event.CHANGE_ASKED, user, reason, session)
+    _record(change, Event.CHANGE_ASKED, user, data.reason, session)
     await session.commit()
 
 
@@ -292,27 +338,22 @@ async def _find(change_id: uuid.UUID, session: AsyncSession) -> StaffChange:
 
 
 async def _lock_about(change: StaffChange, session: AsyncSession) -> About:
-    """A colleague is locked with the other people"""
-    if change.merchant_id:
-        return await lock_merchant(change.merchant_id, session)
-    await roles.lock_roles(session)
-    if change.about_user_id is None:
+    if change.merchant_id is None:
         return None
-    return await session.get(User, change.about_user_id, populate_existing=True)
+    return await lock_merchant(change.merchant_id, session)
 
 
 async def _open_for_answer(
     user: User, session_id: uuid.UUID, change_id: uuid.UUID, session: AsyncSession
 ) -> tuple[StaffChange, About]:
-    """Checks everything again, with all of it locked. Always the shop or the roles
-    first, then the people, so nobody waits for each other"""
+    """Checks everything again, with all of it locked. Always the shop first, then the
+    people, so nobody waits for each other"""
     change = await _find(change_id, session)
     kind = ChangeKind(change.kind)
     about = await _lock_about(change, session)
     _check_role(user, kind, about)
-    colleagues = {change.asked_by, change.about_user_id} - {None}
     people = await lock_people(
-        user, session_id, colleagues, _roles(kind, about), session
+        user, session_id, {change.asked_by}, _roles(kind, about), session
     )
     await session.refresh(change)
     if change.asked_by == user.id:
@@ -340,20 +381,22 @@ async def approve(
     session: AsyncSession,
 ) -> None:
     change, about = await _open_for_answer(user, session_id, change_id, session)
-    # A right code counts once, so not before it is known that this can be done
-    if change.kind == ChangeKind.COLLEAGUE.value:
-        await roles.find_free(change.new["email"], session)
-    elif change.kind == ChangeKind.ROLE.value:
-        await roles.check_admins_stay(about, session)
     # Before any change, because a wrong code is saved in the log
     await use_code(user, code, session)
+    _close(change, ChangeStatus.APPROVED, user)
+    await _make(change, about, Event.CHANGE_APPROVED, user, session)
+
+
+async def _make(
+    change: StaffChange, about: About, event: Event, by: User, session: AsyncSession
+) -> None:
+    """Commits"""
     if change.kind == ChangeKind.COLLEAGUE.value:
         about = await roles.add_colleague(
             **change.new | {"role": StaffRole(change.new["role"])}, session=session
         )
         change.about_user_id = about.id
-    _close(change, ChangeStatus.APPROVED, user)
-    _record(change, Event.CHANGE_APPROVED, user, change.reason, session)
+    _record(change, event, by, change.reason, session)
     if change.kind == ChangeKind.COLLEAGUE.value:
         await session.commit()
         email_welcome_link(about)
@@ -502,19 +545,6 @@ async def end_those_of(user: User, session: AsyncSession) -> None:
             col(StaffChange.asked_by) == user.id,
             col(StaffChange.outcome).is_(None),
             not_(_may(user)),
-        )
-        .values(outcome=ChangeStatus.ENDED.value, closed_at=utc_now())
-        .execution_options(synchronize_session=False)
-    )
-
-
-async def end_those_about(user: User, session: AsyncSession) -> None:
-    """Someone who left. Or they would count again if the person comes back"""
-    await session.exec(
-        update(StaffChange)
-        .where(
-            col(StaffChange.about_user_id) == user.id,
-            col(StaffChange.outcome).is_(None),
         )
         .values(outcome=ChangeStatus.ENDED.value, closed_at=utc_now())
         .execution_options(synchronize_session=False)

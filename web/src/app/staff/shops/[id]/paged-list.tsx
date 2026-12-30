@@ -23,6 +23,7 @@ export function PagedList<
   empty,
   children,
 }: {
+  /** Can have a filter in it */
   path: string;
   first: Page;
   /** Made while the page is open */
@@ -45,7 +46,9 @@ export function PagedList<
     setLoading(true);
     setFailed(false);
     try {
-      const page = await getSignedIn<Page>(`${path}?before=${next}`);
+      const page = await getSignedIn<Page>(
+        `${path}${path.includes("?") ? "&" : "?"}before=${next}`,
+      );
       flushSync(() => {
         setOlder([...older, ...itemsOf(page)]);
         setNext(page.next);

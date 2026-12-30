@@ -1,12 +1,14 @@
 import secrets
 import uuid
 from collections.abc import Sequence
+from enum import Enum
 
 from sqlalchemy import Row, Select, tuple_
 from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.auth.models import User
+from backend.app.core.errors import api_error
 from backend.app.merchants.models import (
     Merchant,
     MerchantKind,
@@ -14,6 +16,7 @@ from backend.app.merchants.models import (
     MerchantRole,
     Papers,
     PapersStatus,
+    Paused,
 )
 
 # Placeholders until the business agrees its real terms. Amounts are pesewas.
@@ -108,6 +111,41 @@ async def search(
     found = (await session.exec(query.limit(limit + 1))).all()
     page = found[:limit]
     return page, page[-1].id if len(found) > limit else None
+
+
+class Show(str, Enum):
+    """Which shops to list"""
+
+    ALL = "all"
+    PAUSED = "paused"  # also only its payouts
+    PAPERS = "papers"  # that wait for a check
+
+
+async def list_shops(
+    show: Show, before: uuid.UUID | None, limit: int, session: AsyncSession
+) -> tuple[Sequence[Row[tuple[Merchant, bool]]], uuid.UUID | None]:
+    """Newest first, and whether their papers wait. Also returns where the next page
+    starts, if there is one."""
+    papers_wait = (
+        select(Papers.id)
+        .where(Papers.merchant_id == Merchant.id, Papers.status == PapersStatus.WAITING)
+        .exists()
+    )
+    newest_first = tuple_(col(Merchant.created_at), col(Merchant.id))
+    query = select(Merchant, papers_wait)
+    if show == Show.PAUSED:
+        query = query.where(Merchant.paused != Paused.NOTHING)
+    elif show == Show.PAPERS:
+        query = query.where(papers_wait)
+    if before:
+        last = await find_merchant(before, session)
+        if last is None:
+            raise api_error(404, "Shop not found")
+        query = query.where(newest_first < tuple_(last.created_at, last.id))
+    query = query.order_by(col(Merchant.created_at).desc(), col(Merchant.id).desc())
+    found = (await session.exec(query.limit(limit + 1))).all()
+    page = found[:limit]
+    return page, page[-1][0].id if len(found) > limit else None
 
 
 async def list_team(

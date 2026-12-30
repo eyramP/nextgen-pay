@@ -121,7 +121,7 @@ class Settings(BaseSettings):
     STAFF_EMAIL_HOUR: int = 8
     # Larger payouts wait until one of our staff has checked them
     CHECK_PAYOUTS_ABOVE: int = 20_000_00
-    # And above this, two of them
+    # And above this, two of them, or one admin
     TWO_CHECKS_ABOVE: int = 100_000_00
     # In a new shop's first days this share of each payment is held for a while, in case
     # customers want their money back

@@ -64,9 +64,9 @@ than the sales. **Payouts** shows how much is held and until when. This ends onc
 the shop as a registered business.
 
 Payouts of more than GHS 20,000 wait until finance or an admin has checked them, and above GHS 100,000
-two of them have to. To try it:
+two of them have to, or one admin. To try it:
 
-1. Set `CHECK_PAYOUTS_ABOVE`, and `TWO_CHECKS_ABOVE` for two people, to lower amounts in pesewas in
+1. Set `CHECK_PAYOUTS_ABOVE`, and `TWO_CHECKS_ABOVE` for two people in finance, to lower amounts in pesewas in
    `.envs/.env.local`, and run `make build`.
 2. Take payments for more than that, and start a payout.
 3. Sign in as finance or an admin ([how to add one](staff.md)). The payout is under **To do**. Approve it
