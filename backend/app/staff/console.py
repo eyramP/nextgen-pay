@@ -4,7 +4,7 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
 
 from backend.app.auth.deps import CurrentSession, DbSession
 from backend.app.auth.models import StaffRole, User
@@ -16,7 +16,16 @@ from backend.app.staff.deps import require_staff
 from backend.app.staff.holidays import KEEPERS
 from backend.app.staff.models import Event
 from backend.app.staff.payouts import list_to_check
-from backend.app.staff.schema import Code, LogPage, Person, Reason, TimeLeft, ToDo
+from backend.app.staff.schema import (
+    Code,
+    LogPage,
+    NewColleague,
+    NewRole,
+    Person,
+    Reason,
+    TimeLeft,
+    ToDo,
+)
 
 router = APIRouter(prefix="/staff", tags=["staff"])
 
@@ -82,6 +91,36 @@ async def take_back_change(
 @router.get("/people", dependencies=[only_admins])
 async def list_people(session: DbSession) -> list[Person]:
     return await people.list_people(session)
+
+
+@router.post(
+    "/people", status_code=status.HTTP_202_ACCEPTED, dependencies=[only_admins]
+)
+async def ask_for_colleague(
+    data: NewColleague, signed_in: CurrentSession, session: DbSession
+) -> Message:
+    await changes.ask_for_colleague(*signed_in, data, session)
+    return Message(message="Another admin has to approve this")
+
+
+@router.post(
+    "/people/{user_id}/role",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[only_admins],
+)
+async def ask_for_role(
+    user_id: uuid.UUID, data: NewRole, signed_in: CurrentSession, session: DbSession
+) -> Message:
+    await changes.ask_for_role(*signed_in, user_id, data.role, data.reason, session)
+    return Message(message="Another admin has to approve this")
+
+
+@router.post("/people/{user_id}/remove", dependencies=[only_admins])
+async def remove_colleague(
+    user_id: uuid.UUID, data: Code, signed_in: CurrentSession, session: DbSession
+) -> Message:
+    await people.remove_colleague(*signed_in, user_id, data.code, session)
+    return Message(message="Removed")
 
 
 @router.post("/people/{user_id}/authenticator/reset", dependencies=[only_admins])

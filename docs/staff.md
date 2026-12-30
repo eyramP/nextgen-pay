@@ -22,12 +22,31 @@ more and everyone has to set it up again. The papers of businesses can't be read
 
 ## Adding someone
 
+The first two admins are added with a command on the server:
+
 ```bash
-make staff args="ama@example.com support Ama Mensah"
+make staff args="ama@example.com admin Ama Mensah"
 ```
 
 The role is `support`, `compliance`, `finance` or `admin`. They need an email address that isn't in
 a shop's team. On your own computer the email arrives at http://localhost:8025.
+
+Once there are two admins, the command refuses in production. An admin then opens **Our staff**, presses
+**Add a colleague** and gives a reason. Another admin finds it under **To do** and approves it with a new
+code. Only then the new colleague gets an email to choose a password. Its link works for 48 hours.
+Elsewhere, such as on your own computer, the command keeps working.
+
+## Another role, or leaving
+
+Both are under **Our staff**:
+
+- **Change role** needs a second admin too. It counts from the colleague's next click.
+- **Remove** takes one admin and a new code, and works at once. The colleague is signed out everywhere.
+  Their open requests, those about them, and their first approvals of large payouts end. What they did
+  stays in the log. Someone who comes back starts as new.
+
+There must always be two admins who can sign in, so the last two can't be removed or get another role. An
+admin who never set up their authenticator doesn't count. Nobody can do this to themselves.
 
 ## Signing in
 
@@ -145,7 +164,7 @@ check](running.md#the-daily-money-check).
 
 ## What needs a colleague
 
-Letting a shop continue, another fee and higher limits take two people. One asks, with a reason. Another
+Letting a shop continue, another fee, higher limits, a new colleague and another role take two people. One asks, with a reason. Another
 one who may do it too finds it under **To do**, and approves it with a new code from their app or refuses
 it with a reason.
 

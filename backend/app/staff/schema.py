@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
 from backend.app.auth.models import AccountStatus, StaffRole
+from backend.app.auth.schema import Email
 from backend.app.core.phone import HiddenPhone
 from backend.app.merchants.models import (
     FileKind,
@@ -52,6 +53,18 @@ class Person(BaseModel):
     email: str
     role: StaffRole
     has_authenticator: bool
+
+
+# Without control characters, as it ends up in the log
+StaffName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=50,
+        pattern=r"^[^\x00-\x1f\x7f]*$",
+    ),
+]
 
 
 class ShopName(BaseModel):
@@ -121,6 +134,17 @@ class Reason(BaseModel):
     reason: Annotated[str, Lines, Field(min_length=3, max_length=500)]
 
 
+class NewColleague(Reason):
+    email: Email
+    first_name: StaffName
+    last_name: StaffName
+    role: StaffRole
+
+
+class NewRole(Reason):
+    role: StaffRole
+
+
 class WhyStopped(Reason):
     # Then the shop never hears the reason
     about_fraud: bool
@@ -161,7 +185,10 @@ class ChangeView(BaseModel):
 
     id: uuid.UUID
     kind: ChangeKind
-    shop: ShopName
+    # Empty when it is about our own staff
+    shop: ShopName | None
+    # Then this is their name
+    colleague: str | None
     old: dict
     new: dict
     reason: str

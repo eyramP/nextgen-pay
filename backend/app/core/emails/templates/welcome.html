@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %} You now work at {{ site_name }} {% endblock %}
+
+{% block header %} You now work at {{ site_name }} {% endblock %}
+
+{% block content %}
+<p>Hello {{ first_name }},</p>
+
+<p>You were added to our staff as {{ role }}.</p>
+
+<p><a href="{{ password_url }}">Choose a password</a></p>
+
+<p>Then sign in with it. We help you set up an authenticator app on your phone, which you need each time you sign in.</p>
+
+<p>This link works for {{ hours }} hours. After that, <a href="{{ forgot_url }}">ask for a new one</a>.</p>
+
+<p>If you didn't expect this, write to {{ support_email }}.</p>
+
+{% endblock %}

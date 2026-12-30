@@ -221,6 +221,23 @@ async def test_an_approval_ends_with_the_role(abena, yaa, ama, shop, outbox, db,
     assert (await payouts(ama, shop))[0]["status"] == "waiting"
 
 
+async def test_an_approval_ends_when_an_admin_removes_them(
+    abena, yaa, efua, ama, shop, outbox, db
+):
+    await add(ama, shop, outbox)
+    id = await start(ama, shop, db, 400_00)
+    await approve(abena, id)
+    people = (await efua[0].get(f"{STAFF}/people")).json()
+    [abenas] = [p["id"] for p in people if p["email"] == "abena@example.com"]
+    r = await efua[0].post(
+        f"{STAFF}/people/{abenas}/remove", json={"code": efua[1].code(30)}
+    )
+    assert r.status_code == 200, r.text
+    assert (await look(yaa, id))["approved_by"] == []
+    await approve(yaa, id)
+    assert (await payouts(ama, shop))[0]["status"] == "waiting"
+
+
 async def test_someone_who_is_being_removed(abena, yaa, ama, shop, outbox, db):
     """The second approval waits until it is clear whether the first one still counts"""
     await add(ama, shop, outbox)

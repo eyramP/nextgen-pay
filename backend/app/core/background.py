@@ -26,6 +26,7 @@ class Lock(IntEnum):
     CHECK_PAYOUTS = 3
     CHECK_MONEY = 4
     HOLIDAYS = 5
+    STAFF_ROLES = 6
 
 
 @asynccontextmanager

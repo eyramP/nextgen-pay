@@ -55,6 +55,9 @@ export const EVENTS: Record<string, string> = {
   holiday_renamed: "Renamed a holiday",
   holiday_removed: "Removed a holiday",
   holidays_confirmed: "Confirmed the holidays of a year",
+  staff_added: "Added a colleague",
+  role_changed: "Changed a role",
+  staff_removed: "Removed a colleague",
 };
 
 export type LogFilters = {
@@ -112,9 +115,18 @@ export type Fee = { fee_bps: number };
 export type Limits = { payment_limit: number; daily_limit: number };
 
 /** What one of us asked for, that a colleague approves */
+export type StaffRole = NonNullable<Me["staff_role"]>;
+
+/** What each of our roles may do, in short. The same as in the API */
+export const STAFF_ROLES: Record<StaffRole, string> = {
+  support: "Finds shops and helps them",
+  compliance: "Checks businesses, pauses shops and changes limits",
+  finance: "Checks payouts and the money, and changes fees",
+  admin: "Everything, also our staff and the log",
+};
+
 export type Change = {
   id: string;
-  shop: ShopName;
   reason: string;
   by: string;
   at: string;
@@ -125,6 +137,21 @@ export type Change = {
   answer: string | null;
   closed_at: string | null;
 } & (
+  | ShopChange
+  | ({ shop: null; colleague: string } & (
+      | { kind: "colleague"; new: NewColleague }
+      | { kind: "role"; old: { role: StaffRole }; new: { role: StaffRole } }
+    ))
+);
+
+export type NewColleague = {
+  email: string;
+  first_name: string;
+  last_name: string;
+  role: StaffRole;
+};
+
+type ShopChange = { shop: ShopName } & (
   | { kind: "continue"; old: Omit<Pause, "by_check"> }
   | { kind: "fee"; old: Fee; new: Fee }
   | { kind: "limits"; old: Limits; new: Limits }

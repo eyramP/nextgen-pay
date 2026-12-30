@@ -1,38 +1,57 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { useState } from "react";
 
-import { AuthForm } from "@/components/auth-form";
+import { AuthForm, Field } from "@/components/auth-form";
 import { Dialog } from "@/components/dialog";
 import { Button } from "@/components/ui/button";
 import { postSignedIn } from "@/lib/api";
-import type { Person } from "@/lib/staff";
+import {
+  PEOPLE_PATH,
+  STAFF_ROLES,
+  type Person,
+  type StaffRole,
+} from "@/lib/staff";
 
+import { useDone } from "../done";
 import { NewCodeField } from "../new-code";
+import { ReasonField, typedReason } from "../reason";
 
+type Open =
+  { what: "add" } | { what: "role" | "remove" | "phone"; person: Person };
+
+const ACTIONS = [
+  { what: "role", name: "Change role" },
+  { what: "phone", name: "Lost phone" },
+  { what: "remove", name: "Remove" },
+] as const;
+
+/** Who works for us. Adding someone and changing a role wait for another admin */
 export function People({ people, me }: { people: Person[]; me: string }) {
-  const router = useRouter();
-  const [resetting, setResetting] = useState<Person | null>(null);
-  const [done, setDone] = useState("");
-  const message = useRef<HTMLParagraphElement>(null);
+  const { say, clear, line } = useDone();
+  const [open, setOpen] = useState<Open | null>(null);
+  const close = () => setOpen(null);
+  const show = (open: Open) => () => {
+    clear();
+    setOpen(open);
+  };
+
+  async function send(path: string, body: object, done: string) {
+    await postSignedIn(`${PEOPLE_PATH}${path}`, body);
+    say(done, close);
+  }
 
   return (
     <>
-      <p
-        ref={message}
-        role="status"
-        tabIndex={-1}
-        className="font-medium outline-none empty:hidden"
-      >
-        {done}
-      </p>
+      {line}
+      <Button className="h-11 self-start px-4" onClick={show({ what: "add" })}>
+        Add a colleague
+      </Button>
       <ul className="divide-y border-y">
         {people.map((person) => (
           <li
             key={person.id}
-            className="grid items-center gap-x-6 gap-y-1 py-3 sm:min-h-17 sm:grid-cols-[2fr_1fr_1fr_11rem]"
+            className="grid items-center gap-x-6 gap-y-1 py-3 lg:min-h-17 lg:grid-cols-[2fr_7rem_11rem_22rem]"
           >
             <div className="min-w-0">
               <p className="font-medium wrap-anywhere">
@@ -49,61 +68,192 @@ export function People({ people, me }: { people: Person[]; me: string }) {
                 ? "Authenticator set up"
                 : "No authenticator yet"}
             </p>
-            {person.has_authenticator && person.id !== me && (
-              <Button
-                variant="outline"
-                className="mt-2 h-11 justify-self-start px-4 sm:mt-0 sm:justify-self-end"
-                aria-label={`Lost phone: ${person.name}`}
-                onClick={() => {
-                  setDone("");
-                  setResetting(person);
-                }}
-              >
-                Lost phone
-              </Button>
+            {person.id !== me && (
+              <div className="mt-2 flex flex-wrap gap-2 lg:mt-0 lg:justify-end">
+                {ACTIONS.filter(
+                  ({ what }) => what !== "phone" || person.has_authenticator,
+                ).map(({ what, name }) => (
+                  <Button
+                    key={what}
+                    variant="outline"
+                    className="h-11 px-3"
+                    aria-label={`${name}: ${person.name}`}
+                    onClick={show({ what, person })}
+                  >
+                    {name}
+                  </Button>
+                ))}
+              </div>
             )}
           </li>
         ))}
       </ul>
-      {resetting && (
-        <Dialog
-          title={`Reset the authenticator app of ${resetting.name}?`}
-          onClose={() => setResetting(null)}
-        >
-          <p>
-            Only after you&apos;ve spoken to them, so you know it&apos;s really
-            them. They&apos;re signed out everywhere and get an email. They set
-            the app up again when they next sign in.
-          </p>
-          <AuthForm
-            submit="Reset their app"
-            onSend={async ({ code }) => {
-              await postSignedIn(
-                `/staff/people/${resetting.id}/authenticator/reset`,
-                { code },
-              );
-              flushSync(() => {
-                setResetting(null);
-                setDone(
-                  `The authenticator app of ${resetting.name} was reset.`,
-                );
-              });
-              // Their button is about to go
-              message.current?.focus();
-              router.refresh();
-            }}
-          >
-            <NewCodeField />
-          </AuthForm>
-          <Button
-            variant="ghost"
-            className="h-11"
-            onClick={() => setResetting(null)}
-          >
+      {open && (
+        <Dialog title={titleOf(open)} onClose={close}>
+          {/* Two colleagues can have the same name */}
+          {open.what !== "add" && (
+            <p className="font-medium wrap-anywhere">{open.person.email}</p>
+          )}
+          <OpenForm open={open} send={send} />
+          <Button variant="ghost" className="h-11" onClick={close}>
             Cancel
           </Button>
         </Dialog>
       )}
     </>
+  );
+}
+
+function titleOf(open: Open): string {
+  if (open.what === "add") return "Add a colleague";
+  const { name } = open.person;
+  if (open.what === "role") return `Another role for ${name}`;
+  return open.what === "remove"
+    ? `Remove ${name}?`
+    : `Reset the authenticator app of ${name}?`;
+}
+
+function OpenForm({
+  open,
+  send,
+}: {
+  open: Open;
+  send: (path: string, body: object, done: string) => Promise<void>;
+}) {
+  if (open.what === "add") {
+    return (
+      <AuthForm
+        submit="Ask another admin"
+        onSend={(fields) => {
+          const { email, first_name, last_name, role } = fields;
+          return send(
+            "",
+            { email, first_name, last_name, role, reason: typedReason(fields) },
+            `Another admin has to approve ${first_name} ${last_name}. They find it under To do.`,
+          );
+        }}
+      >
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          hint="Not one that is in a shop's team."
+          autoComplete="off"
+          maxLength={255}
+          autoFocus
+        />
+        <Field
+          label="First name"
+          name="first_name"
+          autoComplete="off"
+          maxLength={50}
+        />
+        <Field
+          label="Last name"
+          name="last_name"
+          autoComplete="off"
+          maxLength={50}
+        />
+        <Roles />
+        <WhyField />
+      </AuthForm>
+    );
+  }
+  const { id, name, role } = open.person;
+  if (open.what === "role") {
+    return (
+      <AuthForm
+        submit="Ask another admin"
+        onSend={(fields) =>
+          send(
+            `/${id}/role`,
+            { role: fields.role, reason: typedReason(fields) },
+            `Another admin has to approve the new role of ${name}.`,
+          )
+        }
+      >
+        <Roles now={role} />
+        <WhyField />
+      </AuthForm>
+    );
+  }
+  if (open.what === "remove") {
+    return (
+      <AuthForm
+        submit="Remove them"
+        onSend={({ code }) =>
+          send(`/${id}/remove`, { code }, `${name} was removed.`)
+        }
+      >
+        <p>
+          It works at once. They&apos;re signed out everywhere, and what they
+          asked for or approved and isn&apos;t done yet ends. What they did
+          stays in the log.
+        </p>
+        <NewCodeField />
+      </AuthForm>
+    );
+  }
+  return (
+    <AuthForm
+      submit="Reset their app"
+      onSend={({ code }) =>
+        send(
+          `/${id}/authenticator/reset`,
+          { code },
+          `The authenticator app of ${name} was reset.`,
+        )
+      }
+    >
+      <p>
+        Only after you&apos;ve spoken to them, so you know it&apos;s really
+        them. They&apos;re signed out everywhere and get an email. They set the
+        app up again when they next sign in.
+      </p>
+      <NewCodeField />
+    </AuthForm>
+  );
+}
+
+const WhyField = () => (
+  <ReasonField
+    label="Reason"
+    hint="The other admin reads it, and it's kept in the log."
+  />
+);
+
+/** Without the one they have now */
+function Roles({ now }: { now?: StaffRole }) {
+  const roles = Object.entries(STAFF_ROLES).filter(([role]) => role !== now);
+  return (
+    <fieldset>
+      <legend className="mb-2 text-sm font-medium">
+        {now ? `New role, now ${now}` : "Role"}
+      </legend>
+      <div className="flex flex-col gap-2">
+        {roles.map(([role, what]) => (
+          <label
+            key={role}
+            className="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border border-input px-3 py-2 has-checked:border-primary has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+          >
+            <input
+              type="radio"
+              name="role"
+              value={role}
+              required
+              className="size-5 shrink-0 accent-primary"
+            />
+            <span className="min-w-0">
+              <span className="block font-medium first-letter:uppercase">
+                {role}
+              </span>
+              <span className="block text-sm text-muted-foreground">
+                {what}
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

@@ -314,7 +314,9 @@ async def test_an_admin_reads_who_did_what(admin, kojo):
     assert [(x["event"], x["by"], x["about"]) for x in page["lines"]] == [
         ("authenticator_reset", "Efua Owusu", "Efua Owusu"),
         ("authenticator_set_up", "Efua Owusu", None),
+        ("staff_added", None, "Efua Owusu"),
         ("authenticator_set_up", "Efua Owusu", None),
+        ("staff_added", None, "Efua Owusu"),
     ]
     assert page["next"] is None
     assert set(page["lines"][0]) == {
@@ -336,24 +338,24 @@ async def test_filtering_the_log(admin, kojo, outbox):
     )
     events = [x["event"] for x in (await lines(admin, person=str(his)))["lines"]]
     # What he did, and what was done about him
-    assert events == ["authenticator_reset", "authenticator_set_up"]
-    assert len((await lines(admin, person=str(efua)))["lines"]) == 2
+    assert events == ["authenticator_reset", "authenticator_set_up", "staff_added"]
+    assert len((await lines(admin, person=str(efua)))["lines"]) == 3
     only = await lines(admin, event="authenticator_reset")
     assert len(only["lines"]) == 1
 
     today = utc_now().date()
     yesterday, tomorrow = today - timedelta(days=1), today + timedelta(days=1)
     for first, last, found in [
-        (today, today, 3),
+        (today, today, 5),
         (None, yesterday, 0),
         (tomorrow, None, 0),
-        (yesterday, tomorrow, 3),
+        (yesterday, tomorrow, 5),
     ]:
         days = {"first_day": first, "last_day": last}
         page = await lines(admin, **{k: str(v) for k, v in days.items() if v})
         assert len(page["lines"]) == found, (first, last)
     # The last day there is
-    assert len((await lines(admin, last_day="9999-12-31"))["lines"]) == 3
+    assert len((await lines(admin, last_day="9999-12-31"))["lines"]) == 5
     for wrong in (
         {"event": "nothing"},
         {"person": "x"},
@@ -366,7 +368,7 @@ async def test_filtering_the_log(admin, kojo, outbox):
 
 async def test_25_at_a_time(admin, db):
     id = await id_of("efua@example.com")
-    for _ in range(59):
+    for _ in range(58):
         db.add(Activity(user_id=id, event=Event.CODE_FAILED))
         await db.flush()
     await db.commit()

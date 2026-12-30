@@ -12,7 +12,7 @@ from backend.app.auth.models import AccountStatus, StaffRole, User, utc_now
 from backend.app.core.config import settings
 from backend.app.scripts.add_staff import add_staff
 from backend.app.staff import service
-from backend.app.staff.models import Activity, Authenticator, BackupCode
+from backend.app.staff.models import Activity, Authenticator, BackupCode, Event
 from backend.tests.conftest import AUTH, PASSWORD, Phone, client, hired, log_in, set_up
 
 EMAIL = "efua@example.com"
@@ -54,7 +54,12 @@ async def signed_in(c) -> bool:
 
 
 async def activity(db) -> list[str]:
-    rows = await db.exec(select(Activity.event).order_by(col(Activity.id)))
+    """Without how they were added"""
+    rows = await db.exec(
+        select(Activity.event)
+        .where(Activity.event != Event.STAFF_ADDED)
+        .order_by(col(Activity.id))
+    )
     return list(rows)
 
 
@@ -308,11 +313,11 @@ async def test_an_open_session_does_not_become_a_staff_session(outbox, ama, db):
     otp = outbox[-1].code
     await add_staff("ama@example.com", StaffRole.ADMIN, "Ama", "Mensah")
     assert not await signed_in(ama)
-    # Nor does a sign-in that had only begun
+    # Nor does a sign-in that had only begun, with the password from before
     r = await waiting.post(
         f"{AUTH}/login/verify", json={"email": "ama@example.com", "otp": otp}
     )
-    assert r.json()["next"] == "set_up" and not await signed_in(waiting)
+    assert r.status_code == 401 and not await signed_in(waiting)
 
 
 async def test_a_changed_role_keeps_the_session(efua):
@@ -381,7 +386,8 @@ async def test_signing_in_is_in_the_log(outbox, db, later):
         "signed_in_with_backup_code",
     ]
     user = (await db.exec(select(User))).one()
-    assert set(await db.exec(select(Activity.user_id))) == {user.id}
+    # Nobody added them, but a command on the server
+    assert set(await db.exec(select(Activity.user_id))) == {user.id, None}
 
 
 async def test_nothing_happens_when_the_log_cannot_be_written(efua, db, later):

@@ -53,6 +53,10 @@ class User(SQLModel, table=True):
         ),
     )
 
+    @property
+    def full_name(self) -> str:
+        return f"{self.first_name} {self.last_name}"
+
 
 class UserSession(SQLModel, table=True):
     """One signed-in device. Tokens stop working once the session is revoked."""

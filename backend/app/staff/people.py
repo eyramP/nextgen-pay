@@ -10,7 +10,7 @@ from backend.app.auth.service import end_all_sessions
 from backend.app.core.emails import messages
 from backend.app.core.errors import api_error
 from backend.app.core.rate_limit import clear_staff_code_limit
-from backend.app.staff import service
+from backend.app.staff import changes, roles, service
 from backend.app.staff.activity import record
 from backend.app.staff.models import Authenticator, BackupCode, Event
 from backend.app.staff.schema import Person
@@ -26,7 +26,7 @@ async def list_people(session: AsyncSession) -> list[Person]:
     return [
         Person(
             id=user.id,
-            name=f"{user.first_name} {user.last_name}",
+            name=user.full_name,
             email=user.email,
             role=user.staff_role,
             has_authenticator=confirmed_at is not None,
@@ -65,13 +65,7 @@ async def reset_authenticator(
     colleague: User, by: User | None, session: AsyncSession
 ) -> None:
     """They set it up again when they next sign in. By nobody means on the server"""
-    await session.exec(
-        delete(Authenticator).where(col(Authenticator.user_id) == colleague.id)
-    )
-    await session.exec(
-        delete(BackupCode).where(col(BackupCode.user_id) == colleague.id)
-    )
-    await end_all_sessions(colleague.id, session)
+    await _forget_sign_in(colleague, session)
     record(
         by.id if by else None,
         Event.AUTHENTICATOR_RESET,
@@ -81,5 +75,44 @@ async def reset_authenticator(
     await session.commit()
     await clear_staff_code_limit(colleague.id)
     messages.send_authenticator_reset_email(
-        colleague.email, f"{by.first_name} {by.last_name}" if by else None
+        colleague.email, by.full_name if by else None
     )
+
+
+async def _forget_sign_in(colleague: User, session: AsyncSession) -> None:
+    for table in (Authenticator, BackupCode):
+        await session.exec(delete(table).where(col(table.user_id) == colleague.id))
+    await end_all_sessions(colleague.id, session)
+
+
+async def remove_colleague(
+    admin: User,
+    session_id: uuid.UUID,
+    colleague_id: uuid.UUID,
+    code: str,
+    session: AsyncSession,
+) -> None:
+    """At once, by one admin. Their account stays, because the log names them"""
+    if colleague_id == admin.id:
+        raise api_error(409, "You can't remove yourself", "Ask another admin")
+    await roles.lock_roles(session)
+    people = await service.lock_people(
+        admin, session_id, {colleague_id}, {StaffRole.ADMIN}, session
+    )
+    colleague = people.get(colleague_id)
+    if colleague is None or colleague.staff_role is None:
+        raise api_error(404, "Not found")
+    await roles.check_admins_stay(colleague, session)
+    await service.use_code(admin, code, session)
+    was, colleague.staff_role = colleague.staff_role, None
+    await changes.end_those_of(colleague, session)
+    await changes.end_those_about(colleague, session)
+    await _forget_sign_in(colleague, session)
+    record(
+        admin.id,
+        Event.STAFF_REMOVED,
+        session,
+        about_user_id=colleague.id,
+        detail=f"Was {was.value}",
+    )
+    await session.commit()

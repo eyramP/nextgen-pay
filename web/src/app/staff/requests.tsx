@@ -8,7 +8,13 @@ import { Dialog } from "@/components/dialog";
 import { Button } from "@/components/ui/button";
 import { postSignedIn } from "@/lib/api";
 import { cedis, percent } from "@/lib/money";
-import { PAUSED, staffShopPath, type Change, type Limits } from "@/lib/staff";
+import {
+  PAUSED,
+  STAFF_ROLES,
+  staffShopPath,
+  type Change,
+  type Limits,
+} from "@/lib/staff";
 import { dateAndTime } from "@/lib/time";
 
 import { useDone } from "./done";
@@ -116,7 +122,8 @@ function Answer({
           }}
         >
           <p className="wrap-anywhere">
-            {words.effect} The owner gets an email.
+            {words.effect}
+            {change.shop && " The owner gets an email."}
           </p>
           <NewCodeField />
         </AuthForm>
@@ -130,7 +137,7 @@ function Answer({
         >
           <ReasonField
             label="Why not?"
-            hint={`${change.by} reads this. The shop doesn't.`}
+            hint={`${change.by} reads this.${change.shop ? " The shop doesn't." : ""}`}
           />
         </AuthForm>
       )}
@@ -159,8 +166,29 @@ const limitsText = ({ payment_limit, daily_limit }: Limits) =>
   `${cedis(payment_limit)} for one payment, ${cedis(daily_limit)} in a day`;
 
 function wordsFor(change: Change): Words {
-  const name = change.shop.business_name;
+  const name = nameOf(change);
   switch (change.kind) {
+    case "colleague":
+      return {
+        label: `add ${name}`,
+        approve: `Add ${name} as ${change.new.role}?`,
+        refuse: `Don't add ${name}?`,
+        submit: "Add them",
+        effect: `${change.new.email} gets an email to choose a password. Check that the address is right.`,
+        approved: `${name} was added, and gets an email.`,
+        refused: `${name} isn't added.`,
+      };
+    case "role":
+      return {
+        label: `make ${name} ${change.new.role}`,
+        approve: `Make ${name} ${change.new.role}?`,
+        refuse: `Keep ${name} as ${change.old.role}?`,
+        submit: "Change the role",
+        effect:
+          "It counts at once. What they asked for and may no longer do ends.",
+        approved: `${name} is now ${change.new.role}.`,
+        refused: `${name} stays ${change.old.role}.`,
+      };
     case "continue":
       return {
         label: `let ${name} continue`,
@@ -201,6 +229,25 @@ function wordsFor(change: Change): Words {
 /** The old value next to the new one */
 function WhatChanges({ change }: { change: Change }) {
   switch (change.kind) {
+    case "colleague":
+      return (
+        <>
+          <Fact name="Email">{change.new.email}</Fact>
+          <Fact name="Role">
+            <strong className="block first-letter:uppercase">
+              {change.new.role}
+            </strong>
+            {STAFF_ROLES[change.new.role]}
+          </Fact>
+        </>
+      );
+    case "role":
+      return (
+        <Fact name="Role">
+          <FromTo old={change.old.role} to={change.new.role} />
+          <span className="block">{STAFF_ROLES[change.new.role]}</span>
+        </Fact>
+      );
     case "continue":
       return (
         <Fact
@@ -263,7 +310,7 @@ export function MyRequests({ changes }: { changes: Change[] }) {
       {line}
       <ul className="divide-y border-y">
         {changes.map((change) => {
-          const { id, status, answered_by, answer, reason, shop } = change;
+          const { id, status, answered_by, answer, reason } = change;
           return (
             <li
               key={id}
@@ -278,13 +325,9 @@ export function MyRequests({ changes }: { changes: Change[] }) {
                 {answer && (
                   <p className="whitespace-pre-line wrap-anywhere">{answer}</p>
                 )}
-                {change.kind !== "continue" && (
-                  <p className="text-sm wrap-anywhere">
-                    {change.kind === "fee"
-                      ? `From ${percent(change.old.fee_bps)} to ${percent(change.new.fee_bps)}`
-                      : `To ${limitsText(change.new)}`}
-                  </p>
-                )}
+                <p className="text-sm wrap-anywhere empty:hidden">
+                  {inShort(change)}
+                </p>
                 <p className="text-sm whitespace-pre-line text-muted-foreground wrap-anywhere">
                   You wrote: {reason}
                 </p>
@@ -296,7 +339,7 @@ export function MyRequests({ changes }: { changes: Change[] }) {
                   onSend={async () => {
                     clear();
                     await postSignedIn(`/staff/changes/${id}/take-back`);
-                    say(`You took back the request for ${shop.business_name}.`);
+                    say(`You took back the request for ${nameOf(change)}.`);
                   }}
                 />
               )}
@@ -308,31 +351,51 @@ export function MyRequests({ changes }: { changes: Change[] }) {
   );
 }
 
+const nameOf = (change: Change) =>
+  change.shop ? change.shop.business_name : change.colleague;
+
+/** What someone asked for, next to what became of it */
+function inShort(change: Change): string | null {
+  switch (change.kind) {
+    case "continue":
+      return null;
+    case "fee":
+      return `From ${percent(change.old.fee_bps)} to ${percent(change.new.fee_bps)}`;
+    case "limits":
+      return `To ${limitsText(change.new)}`;
+    case "colleague":
+      return `${change.new.email}, as ${change.new.role}`;
+    case "role":
+      return `From ${change.old.role} to ${change.new.role}`;
+  }
+}
+
 const BEFORE_NAME: Record<Change["kind"], string> = {
+  colleague: "New colleague:",
+  role: "Another role for",
   continue: "Let",
   fee: "Another fee for",
   limits: "New limits for",
 };
 
-function Asked({
-  change: { kind, shop, by, at },
-  as: Heading,
-}: {
-  change: Change;
-  as: "h2" | "h3";
-}) {
+function Asked({ change, as: Heading }: { change: Change; as: "h2" | "h3" }) {
+  const { kind, shop, by, at } = change;
   return (
     <div className="min-w-0">
       <Heading className="font-bold wrap-anywhere">
         {BEFORE_NAME[kind]}{" "}
-        <Link
-          href={staffShopPath(shop.id)}
-          // Loading it early would count as opening it
-          prefetch={false}
-          className="inline-flex min-h-11 items-center underline underline-offset-4"
-        >
-          {shop.business_name}
-        </Link>
+        {shop ? (
+          <Link
+            href={staffShopPath(shop.id)}
+            // Loading it early would count as opening it
+            prefetch={false}
+            className="inline-flex min-h-11 items-center underline underline-offset-4"
+          >
+            {shop.business_name}
+          </Link>
+        ) : (
+          nameOf(change)
+        )}
         {kind === "continue" && " continue"}
       </Heading>
       <p className="text-sm text-muted-foreground wrap-anywhere">

@@ -1,0 +1,18 @@
+{% extends "base.txt" %}
+
+{% block header %} You now work at {{ site_name }} {% endblock %}
+
+{% block content %}
+Hello {{ first_name }},
+
+You were added to our staff as {{ role }}.
+
+Choose a password: {{ password_url }}
+
+Then sign in with it. We help you set up an authenticator app on your phone, which you need each time you sign in.
+
+This link works for {{ hours }} hours. After that, ask for a new one: {{ forgot_url }}
+
+If you didn't expect this, write to {{ support_email }}.
+
+{% endblock %}

@@ -61,6 +61,10 @@ class Event(str, Enum):
     HOLIDAY_RENAMED = "holiday_renamed"
     HOLIDAY_REMOVED = "holiday_removed"
     HOLIDAYS_CONFIRMED = "holidays_confirmed"
+    STAFF_REMOVED = "staff_removed"
+    # With the command on the server. Admins ask each other
+    STAFF_ADDED = "staff_added"
+    ROLE_CHANGED = "role_changed"
 
 
 class Activity(SQLModel, table=True):
@@ -113,6 +117,8 @@ class ChangeKind(str, Enum):
     CONTINUE = "continue"  # a shop that is paused
     FEE = "fee"
     LIMITS = "limits"  # when one of them goes up
+    COLLEAGUE = "colleague"  # someone who starts working for us
+    ROLE = "role"  # of someone who works here
 
 
 class ChangeStatus(str, Enum):
@@ -140,7 +146,12 @@ class StaffChange(SQLModel, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     # A ChangeKind
     kind: str = Field(max_length=20)
-    merchant_id: uuid.UUID = Field(foreign_key="merchant.id")
+    # Empty when it is about our own staff
+    merchant_id: uuid.UUID | None = Field(default=None, foreign_key="merchant.id")
+    # The colleague whose role would change, or who was added
+    about_user_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", index=True
+    )
     # What it replaces, and by what. It can't be approved once the old value is another
     old: dict = Field(sa_column=Column(pg.JSONB, nullable=False))
     new: dict = Field(sa_column=Column(pg.JSONB, nullable=False))

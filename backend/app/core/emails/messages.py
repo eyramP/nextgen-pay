@@ -201,6 +201,21 @@ def send_authenticator_reset_email(email: str, admin: str | None) -> None:
     )
 
 
+def send_welcome_email(
+    email: str, first_name: str, role: str, token: str, hours: int
+) -> None:
+    queue_email(
+        "welcome",
+        f"You now work at {settings.SITE_NAME}",
+        email,
+        first_name=first_name,
+        role=role,
+        password_url=web_link("/reset-password", token),
+        hours=hours,
+        forgot_url=f"{settings.WEB_BASE_URL}/forgot-password",
+    )
+
+
 def send_password_reset_email(email: str, token: str) -> None:
     queue_email(
         "password_reset",

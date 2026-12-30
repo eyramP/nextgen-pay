@@ -37,6 +37,7 @@ logger = get_logger()
 
 ACTIVATION = "activation"
 PASSWORD_RESET = "password_reset"  # noqa: S105
+WELCOME_HOURS = 48
 
 
 class SignInStep(str, Enum):
@@ -46,8 +47,11 @@ class SignInStep(str, Enum):
     SET_UP = "may_set_up"  # also gave the emailed code
 
 
-async def get_user_by_email(email: str, session: AsyncSession) -> User | None:
-    return (await session.exec(select(User).where(User.email == email))).first()
+async def get_user_by_email(
+    email: str, session: AsyncSession, lock: bool = False
+) -> User | None:
+    query = select(User).where(User.email == email)
+    return (await session.exec(query.with_for_update() if lock else query)).first()
 
 
 async def full_names(
@@ -76,13 +80,25 @@ def email_activation_link(user: User) -> None:
 
 
 def email_password_reset_link(user: User) -> None:
-    token = create_email_token(
+    token = _password_token(user, settings.PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES)
+    messages.send_password_reset_email(user.email, token)
+
+
+def email_welcome_link(user: User) -> None:
+    """To someone who starts working for us, and may only read it tomorrow"""
+    token = _password_token(user, WELCOME_HOURS * 60)
+    messages.send_welcome_email(
+        user.email, user.first_name, user.staff_role.value, token, WELCOME_HOURS
+    )
+
+
+def _password_token(user: User, minutes: int) -> str:
+    return create_email_token(
         PASSWORD_RESET,
         user.id,
-        settings.PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES,
+        minutes,
         pwd=password_fingerprint(user.hashed_password),
     )
-    messages.send_password_reset_email(user.email, token)
 
 
 async def sign_up(data: SignUp, session: AsyncSession) -> None:
