@@ -1,7 +1,9 @@
 import secrets
 import uuid
+from collections.abc import Sequence
 
-from sqlmodel import col, select
+from sqlalchemy import Row, Select, tuple_
+from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.auth.models import User
@@ -48,7 +50,79 @@ async def get_by_code(code: str, session: AsyncSession) -> Merchant | None:
 
 
 async def get_merchant(merchant_id: uuid.UUID, session: AsyncSession) -> Merchant:
-    return (await session.exec(select(Merchant).where(Merchant.id == merchant_id))).one()
+    return (
+        await session.exec(select(Merchant).where(Merchant.id == merchant_id))
+    ).one()
+
+
+async def find_merchant(
+    merchant_id: uuid.UUID, session: AsyncSession
+) -> Merchant | None:
+    return await session.get(Merchant, merchant_id)
+
+
+async def find_merchants(
+    merchant_ids: set[uuid.UUID], session: AsyncSession
+) -> Sequence[Merchant]:
+    found = await session.exec(
+        select(Merchant).where(col(Merchant.id).in_(merchant_ids))
+    )
+    return found.all()
+
+
+async def search(
+    text: str,
+    also: Select | None,
+    after: uuid.UUID | None,
+    limit: int,
+    session: AsyncSession,
+) -> tuple[Sequence[Merchant], uuid.UUID | None]:
+    """By name or code, or by the owner's email once it has an @. "also" selects the ids
+    of others to include. Returns where the next page starts too, if there is one."""
+    ways = [
+        col(Merchant.business_name).icontains(text, autoescape=True),
+        col(Merchant.code).startswith(text.lower(), autoescape=True),
+    ]
+    if "@" in text:
+        ways.append(
+            col(Merchant.id).in_(
+                select(MerchantMember.merchant_id)
+                .join(User, col(User.id) == col(MerchantMember.user_id))
+                .where(
+                    MerchantMember.role == MerchantRole.OWNER,
+                    col(User.email).startswith(text.lower(), autoescape=True),
+                )
+            )
+        )
+    if also is not None:
+        ways.append(col(Merchant.id).in_(also))
+    order = tuple_(col(Merchant.business_name), col(Merchant.id))
+    query = select(Merchant).where(or_(*ways))
+    if after:
+        last = await find_merchant(after, session)
+        if last:
+            query = query.where(order > tuple_(last.business_name, last.id))
+    query = query.order_by(col(Merchant.business_name), col(Merchant.id))
+    found = (await session.exec(query.limit(limit + 1))).all()
+    page = found[:limit]
+    return page, page[-1].id if len(found) > limit else None
+
+
+async def list_team(
+    merchant_ids: Sequence[uuid.UUID],
+    session: AsyncSession,
+    role: MerchantRole | None = None,
+) -> Sequence[Row[tuple[MerchantMember, User]]]:
+    """In the order they joined. With a role, only those"""
+    query = (
+        select(MerchantMember, User)
+        .join(User, col(User.id) == col(MerchantMember.user_id))
+        .where(col(MerchantMember.merchant_id).in_(merchant_ids))
+    )
+    if role:
+        query = query.where(MerchantMember.role == role)
+    query = query.order_by(col(MerchantMember.created_at), col(MerchantMember.id))
+    return (await session.exec(query)).all()
 
 
 async def lock_merchant(merchant_id: uuid.UUID, session: AsyncSession) -> Merchant:
@@ -64,9 +138,7 @@ async def lock_merchant(merchant_id: uuid.UUID, session: AsyncSession) -> Mercha
 
 async def list_memberships(user_id: uuid.UUID, session: AsyncSession) -> list[dict]:
     rows = await session.exec(
-        select(
-            Merchant.id, Merchant.code, Merchant.business_name, MerchantMember.role
-        )
+        select(Merchant.id, Merchant.code, Merchant.business_name, MerchantMember.role)
         .join(MerchantMember, col(MerchantMember.merchant_id) == col(Merchant.id))
         .where(MerchantMember.user_id == user_id)
         .order_by(col(Merchant.business_name))

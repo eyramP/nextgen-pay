@@ -11,6 +11,7 @@ import type { Payment } from "@/lib/payments";
 import {
   canRefund,
   refundsPath,
+  REFUND_STATUSES,
   WHY_REFUND_FAILED,
   type Refund,
   type RefundList,
@@ -23,12 +24,6 @@ import { DetailRows } from "./row";
 import { StepTitle } from "./step-title";
 
 const CHECK_EVERY_MS = 3000;
-
-const STATUSES = {
-  sending: "On its way",
-  refunded: "Refunded",
-  failed: "Failed",
-};
 
 /** The refunds of a paid payment, and the steps to make one */
 export function Refunds({ payment, shop }: { payment: Payment; shop: Shop }) {
@@ -122,7 +117,7 @@ export function Refunds({ payment, shop }: { payment: Payment; shop: Shop }) {
 function One({ refund }: { refund: Refund }) {
   const { status, completed_at } = refund;
   const rows = [
-    [STATUSES[status], cedis(refund.amount)],
+    [REFUND_STATUSES[status], cedis(refund.amount)],
     [
       "Why it failed",
       status === "failed" &&

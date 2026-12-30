@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
@@ -10,6 +11,8 @@ import { getSignedIn } from "@/lib/api";
 import {
   activityPath,
   EVENTS,
+  staffShopPath,
+  whatHappened,
   type LogFilters,
   type LogPage,
   type Person,
@@ -18,11 +21,18 @@ import { dateAndTime } from "@/lib/time";
 
 const NO_FILTERS: LogFilters = {
   person: "",
+  shop: "",
   event: "",
   first_day: "",
   last_day: "",
 };
 const COLUMNS = "sm:grid sm:grid-cols-[11rem_1fr_1.5fr_1fr] sm:gap-x-6";
+
+const CODE_LENGTH = 8;
+
+/** A shop's code only counts once it is whole */
+const asFar = (filters: LogFilters): LogFilters =>
+  filters.shop.length === CODE_LENGTH ? filters : { ...filters, shop: "" };
 
 /** Who did what, newest first */
 export function ActivityLog({
@@ -74,13 +84,13 @@ export function ActivityLog({
   function change(changed: Partial<LogFilters>) {
     const wanted = { ...filters, ...changed };
     setFilters(wanted);
-    void load(wanted, false);
+    void load(asFar(wanted), false);
   }
 
   const filtered = Object.values(filters).some(Boolean);
   return (
     <>
-      <div ref={choices} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div ref={choices} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Select
           label="Person"
           value={filters.person}
@@ -105,6 +115,17 @@ export function ActivityLog({
             </option>
           ))}
         </Select>
+        <ShopCode
+          value={filters.shop}
+          onChange={(shop) => {
+            const wanted = { ...filters, shop };
+            setFilters(wanted);
+            // Not for every letter
+            if (asFar(wanted).shop !== asFar(filters).shop) {
+              void load(asFar(wanted), false);
+            }
+          }}
+        />
         <Day
           label="From"
           value={filters.first_day}
@@ -142,7 +163,7 @@ export function ActivityLog({
           <Button
             variant="outline"
             className="h-11 px-4"
-            onClick={() => load(filters, failed === "older")}
+            onClick={() => load(asFar(filters), failed === "older")}
           >
             Try again
           </Button>
@@ -165,7 +186,7 @@ export function ActivityLog({
                 <span>About</span>
               </div>
               <ul ref={rows} className="divide-y border-b max-sm:border-t">
-                {page.lines.map(({ id, at, event, by, about }) => (
+                {page.lines.map(({ id, at, by, about, shop, ...line }) => (
                   <li
                     key={id}
                     tabIndex={-1}
@@ -180,7 +201,7 @@ export function ActivityLog({
                     <p className="font-medium wrap-anywhere">
                       {by ?? "Command on the server"}
                     </p>
-                    <p>{EVENTS[event] ?? event}</p>
+                    <p className="wrap-anywhere">{whatHappened(line)}</p>
                     {about && (
                       <p className="wrap-anywhere">
                         <span className="text-muted-foreground sm:sr-only">
@@ -188,6 +209,16 @@ export function ActivityLog({
                         </span>
                         {about}
                       </p>
+                    )}
+                    {shop && (
+                      <Link
+                        href={staffShopPath(shop.id)}
+                        // Loading it early would count as opening it
+                        prefetch={false}
+                        className="flex min-h-11 items-center font-medium wrap-anywhere underline underline-offset-4 sm:-my-2.5 sm:self-start"
+                      >
+                        {shop.business_name}
+                      </Link>
                     )}
                   </li>
                 ))}
@@ -201,7 +232,7 @@ export function ActivityLog({
               variant="outline"
               className="h-11 self-start px-4"
               disabled={loading !== null}
-              onClick={() => load(filters, true)}
+              onClick={() => load(asFar(filters), true)}
             >
               {loading === "older" ? "Loading…" : "Show older"}
             </Button>
@@ -235,6 +266,35 @@ function Select({
       >
         {children}
       </select>
+    </div>
+  );
+}
+
+function ShopCode({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Label htmlFor={id}>Shop code</Label>
+      <Input
+        id={id}
+        className="h-11"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        maxLength={CODE_LENGTH}
+        aria-describedby={`${id}-hint`}
+        value={value}
+        onChange={(event) => onChange(event.target.value.trim().toLowerCase())}
+      />
+      <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+        All {CODE_LENGTH} letters and numbers
+      </p>
     </div>
   );
 }

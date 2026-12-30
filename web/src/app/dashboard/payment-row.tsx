@@ -3,28 +3,12 @@ import { Fragment } from "react";
 
 import { CHANNELS, paidFrom } from "@/lib/checkout";
 import { cedis } from "@/lib/money";
-import { statusText, type Payment } from "@/lib/payments";
+import { statusText, whyNotPaid, type Payment } from "@/lib/payments";
 import type { Shop } from "@/lib/refunds";
 import { dateAndTime, shortDateAndTime } from "@/lib/time";
 
 import { Refunds } from "./refunds";
 import { DetailRows, Row } from "./row";
-
-const FAILED = {
-  declined: "The customer declined it.",
-  cancelled: "The customer cancelled it.",
-  insufficient_funds: "There wasn't enough money in the customer's wallet.",
-  no_answer: "The customer didn't answer in time.",
-  not_sent: "The request didn't reach the customer's network.",
-};
-
-const CARD_FAILED = {
-  ...FAILED,
-  declined: "The card was declined.",
-  insufficient_funds: "There wasn't enough money on the customer's card.",
-  no_answer: "The customer didn't choose a card in time.",
-  not_sent: "The payment didn't reach the card company.",
-};
 
 /** One payment in a list. Pressing it opens the details. */
 export function PaymentRow({
@@ -68,12 +52,11 @@ export function PaymentRow({
 
 function Details({ payment }: { payment: Payment }) {
   const { status, amount, fee, customer_phone } = payment;
-  const reasons = payment.channel === "card" ? CARD_FAILED : FAILED;
   const rows = [
     ["Amount", cedis(amount)],
     // Nothing is taken from a payment that failed
     ...(status === "failed"
-      ? [["Why it wasn't paid", reasons[payment.failure_reason ?? "declined"]]]
+      ? [["Why it wasn't paid", whyNotPaid(payment)]]
       : [
           ["Our fee", cedis(fee)],
           [

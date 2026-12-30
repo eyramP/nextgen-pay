@@ -59,7 +59,20 @@ If no admin can sign in any more, use the command on the server:
 make reset-authenticator args="ama@example.com"
 ```
 
+## Helping a shop
+
+Everyone who works here can find a shop under **Shops**, by its name, its code, the owner's email or
+a payment's reference. Its page shows the team, balance, fee, limits, payments, payouts, refunds and
+what colleagues did before.
+
+- Phone and account numbers are partly hidden, also in what the server sends.
+- Nobody here can take a payment, make a refund or sign in for a shop.
+- **Notes** are for colleagues, and the shop never sees them. They can't be changed or removed, so leave
+  out phone numbers, account numbers and codes.
+- Every search and every opened shop is saved in the log first. An email, phone or account number that
+  was searched for is partly hidden there.
+
 ## Who did what
 
-Admins read the log under **Activity**, by person, by what happened and by date. The database
+Admins read the log under **Activity**, by person, by what happened, by shop and by date. The database
 refuses to change or delete a line. What was done with a command shows as "Command on the server".

@@ -1,4 +1,5 @@
 import asyncio
+import re
 import uuid
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
@@ -7,6 +8,7 @@ from sqlalchemy import (
     ColumnElement,
     Date,
     ScalarSelect,
+    Select,
     and_,
     case,
     cast,
@@ -442,6 +444,16 @@ async def list_payments(
     found = list((await session.exec(query)).all())
     page = found[:limit]
     return page, page[-1].id if len(found) > limit else None
+
+
+def shops_by_reference(text: str) -> Select | None:
+    """The ids of shops with a payment whose reference starts like this. From 8 letters,
+    which people can read out, and None if it can't be a reference."""
+    typed = text.lower().replace("-", "")
+    if not re.fullmatch("[0-9a-f]{8,32}", typed):
+        return None
+    first, last = (uuid.UUID(typed.ljust(32, end)) for end in "0f")
+    return select(Payment.merchant_id).where(col(Payment.id).between(first, last))
 
 
 def not_for_payout(

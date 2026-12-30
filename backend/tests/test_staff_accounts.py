@@ -317,7 +317,15 @@ async def test_an_admin_reads_who_did_what(admin, kojo):
         ("authenticator_set_up", "Efua Owusu", None),
     ]
     assert page["next"] is None
-    assert set(page["lines"][0]) == {"id", "at", "event", "by", "about"}
+    assert set(page["lines"][0]) == {
+        "id",
+        "at",
+        "event",
+        "by",
+        "about",
+        "shop",
+        "detail",
+    }
 
 
 async def test_filtering_the_log(admin, kojo, outbox):

@@ -40,6 +40,9 @@ class Event(str, Enum):
     SIGNED_IN = "signed_in"
     SIGNED_IN_WITH_BACKUP_CODE = "signed_in_with_backup_code"
     AUTHENTICATOR_RESET = "authenticator_reset"
+    SHOP_SEARCHED = "shop_searched"
+    SHOP_OPENED = "shop_opened"
+    NOTE_ADDED = "note_added"
 
 
 class Activity(SQLModel, table=True):
@@ -60,7 +63,29 @@ class Activity(SQLModel, table=True):
     about_user_id: uuid.UUID | None = Field(
         default=None, foreign_key="user.id", index=True
     )
+    merchant_id: uuid.UUID | None = Field(
+        default=None, foreign_key="merchant.id", index=True
+    )
+    # What was searched for, without private parts
+    detail: str | None = Field(default=None, max_length=200)
     created_at: datetime = Field(
         default_factory=utc_now,
         sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False, index=True),
+    )
+
+
+class ShopNote(SQLModel, table=True):
+    """For colleagues. No reply to a shop may ever contain it, and the database refuses
+    to change it."""
+
+    id: int | None = Field(
+        default=None,
+        sa_column=Column(BigInteger, Identity(always=True), primary_key=True),
+    )
+    merchant_id: uuid.UUID = Field(foreign_key="merchant.id", index=True)
+    user_id: uuid.UUID = Field(foreign_key="user.id")
+    text: str = Field(max_length=1000)
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),
     )

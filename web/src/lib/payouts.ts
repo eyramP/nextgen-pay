@@ -11,6 +11,13 @@ export type PayoutAccount = {
 
 export type PayoutFailure = "account" | "provider" | "not_sent";
 
+export const PAYOUT_STATUSES = {
+  waiting: "Waiting for a check",
+  sending: "On its way",
+  paid: "Paid out",
+  failed: "Failed",
+};
+
 export const WHY_FAILED: Record<PayoutFailure, string> = {
   account: "The account couldn't receive the money.",
   provider: "Something went wrong at the company that sends the money.",

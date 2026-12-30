@@ -1,0 +1,250 @@
+"""Finding and opening any shop, to help it. Nothing here can take its money, make a
+refund or sign in as the shop, and every look is in the log before anything is shown."""
+
+import re
+import uuid
+from datetime import timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
+from sqlmodel import col, select
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from backend.app.auth.deps import DbSession
+from backend.app.auth.models import StaffRole, User, utc_now
+from backend.app.auth.service import full_names
+from backend.app.core.errors import api_error
+from backend.app.ledger.service import merchant_balance
+from backend.app.merchants import service as merchants
+from backend.app.merchants.models import Merchant, MerchantRole
+from backend.app.payments import refunds
+from backend.app.payments.schema import PaymentPage, PaymentView
+from backend.app.payments.service import list_payments, shops_by_reference
+from backend.app.payments.simulator import SIMULATOR
+from backend.app.payouts import payday
+from backend.app.payouts.schema import PayoutAccountView, PayoutPage, PayoutView
+from backend.app.payouts.service import get_accounts
+from backend.app.staff import log
+from backend.app.staff.activity import record
+from backend.app.staff.deps import require_staff
+from backend.app.staff.models import Activity, Event, ShopNote
+from backend.app.staff.schema import (
+    FoundShop,
+    FoundShops,
+    LogPage,
+    NewNote,
+    Note,
+    Notes,
+    Search,
+    ShopPage,
+    ShopRefund,
+    ShopRefunds,
+    TeamMember,
+)
+
+router = APIRouter(prefix="/staff/shops", tags=["staff"])
+
+AnyStaff = Annotated[User, Depends(require_staff(*StaffRole))]
+Limit = Annotated[int, Query(ge=1, le=100)]
+Line = Annotated[int | None, Query(ge=1, lt=2**63)]
+
+SEARCH_SIZE = 25
+# The lists on a shop's page belong to one visit for this long
+VISIT = timedelta(hours=1)
+
+
+def without_private_parts(text: str) -> str:
+    """What the log may keep of a search. No whole email, phone or account number"""
+    if "@" in text:
+        return f"{text.split('@')[0][:2]}••• (an email)"
+    if re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", text.lower()):
+        return text  # a payment's reference
+    return re.sub(
+        r"\+?\d(?:[\W_]{0,3}\d){6,}",
+        lambda number: "••• " + re.sub(r"\D", "", number[0])[-4:],
+        text,
+    )
+
+
+@router.post("/search")
+async def search(data: Search, user: AnyStaff, session: DbSession) -> FoundShops:
+    record(
+        user.id,
+        Event.SHOP_SEARCHED,
+        session,
+        detail=without_private_parts(data.text),
+    )
+    await session.commit()
+    found, next = await merchants.search(
+        data.text, shops_by_reference(data.text), data.after, SEARCH_SIZE, session
+    )
+    owners = await merchants.list_team(
+        [shop.id for shop in found], session, MerchantRole.OWNER
+    )
+    return FoundShops(
+        shops=[
+            FoundShop(
+                id=shop.id,
+                code=shop.code,
+                business_name=shop.business_name,
+                owners=[
+                    owner.email
+                    for member, owner in owners
+                    if member.merchant_id == shop.id
+                ],
+            )
+            for shop in found
+        ],
+        next=next,
+    )
+
+
+async def _find(merchant_id: uuid.UUID, session: AsyncSession) -> Merchant:
+    shop = await merchants.find_merchant(merchant_id, session)
+    if shop is None:
+        raise api_error(404, "Shop not found")
+    return shop
+
+
+async def _save_visit(user: User, shop: Merchant, session: AsyncSession) -> None:
+    record(user.id, Event.SHOP_OPENED, session, merchant_id=shop.id)
+    await session.commit()
+
+
+async def visited(
+    merchant_id: uuid.UUID, user: AnyStaff, session: DbSession
+) -> Merchant:
+    """For the lists on a shop's page, which someone could also ask for without it"""
+    shop = await _find(merchant_id, session)
+    visit = await session.exec(
+        select(Activity.id)
+        .where(
+            Activity.user_id == user.id,
+            Activity.merchant_id == shop.id,
+            Activity.event == Event.SHOP_OPENED.value,
+            col(Activity.created_at) > utc_now() - VISIT,
+        )
+        .limit(1)
+    )
+    if visit.first() is None:
+        await _save_visit(user, shop, session)
+    return shop
+
+
+Visited = Annotated[Merchant, Depends(visited)]
+
+
+@router.get("/{merchant_id}")
+async def open_shop(
+    merchant_id: uuid.UUID, user: AnyStaff, session: DbSession
+) -> ShopPage:
+    shop = await _find(merchant_id, session)
+    await _save_visit(user, shop, session)
+    account, change = await get_accounts(shop.id, session)
+    return ShopPage(
+        **shop.model_dump(),
+        balance=await merchant_balance(shop.id, session),
+        team=[
+            TeamMember(
+                name=f"{person.first_name} {person.last_name}",
+                email=person.email,
+                role=member.role,
+                status=person.status,
+            )
+            for member, person in await merchants.list_team([shop.id], session)
+        ],
+        account=PayoutAccountView.of(account) if account else None,
+        change=PayoutAccountView.of(change) if change else None,
+    )
+
+
+@router.get("/{merchant_id}/payments")
+async def get_payments(
+    shop: Visited,
+    session: DbSession,
+    limit: Limit = 25,
+    before: uuid.UUID | None = None,
+) -> PaymentPage:
+    found, next = await list_payments(shop.id, limit, before, None, None, session)
+    return PaymentPage(
+        payments=[PaymentView.model_validate(p, from_attributes=True) for p in found],
+        next=next,
+    )
+
+
+@router.get("/{merchant_id}/payouts")
+async def get_payouts(
+    shop: Visited,
+    session: DbSession,
+    limit: Limit = 25,
+    before: uuid.UUID | None = None,
+) -> PayoutPage:
+    found, next = await payday.list_payouts(shop.id, limit, before, session)
+    return PayoutPage(payouts=[PayoutView.of(*p) for p in found], next=next)
+
+
+@router.get("/{merchant_id}/refunds")
+async def get_refunds(
+    shop: Visited,
+    session: DbSession,
+    limit: Limit = 25,
+    before: uuid.UUID | None = None,
+) -> ShopRefunds:
+    found, next = await refunds.list_for_shop(shop.id, limit, before, session)
+    names = await full_names({r.made_by for r, _ in found if r.made_by}, session)
+    return ShopRefunds(
+        refunds=[
+            ShopRefund(
+                **refund.model_dump(exclude={"made_by"}),
+                made_by=names.get(refund.made_by),
+                simulated=refund.provider == SIMULATOR,
+                customer_phone=payment.customer_phone,
+                card_brand=payment.card_brand,
+                card_last4=payment.card_last4,
+            )
+            for refund, payment in found
+        ],
+        next=next,
+    )
+
+
+@router.get("/{merchant_id}/activity")
+async def get_activity(
+    shop: Visited, session: DbSession, limit: Limit = 25, before: Line = None
+) -> LogPage:
+    """What our staff did with this shop"""
+    return await log.get_page(session, shop=shop.id, before=before, limit=limit)
+
+
+@router.get("/{merchant_id}/notes")
+async def get_notes(
+    shop: Visited, session: DbSession, limit: Limit = 25, before: Line = None
+) -> Notes:
+    query = select(ShopNote).where(ShopNote.merchant_id == shop.id)
+    if before:
+        query = query.where(col(ShopNote.id) < before)
+    found = (
+        await session.exec(query.order_by(col(ShopNote.id).desc()).limit(limit + 1))
+    ).all()
+    page = found[:limit]
+    names = await full_names({note.user_id for note in page}, session)
+    return Notes(
+        notes=[_note(note, names[note.user_id]) for note in page],
+        next=page[-1].id if len(found) > limit else None,
+    )
+
+
+@router.post("/{merchant_id}/notes", status_code=status.HTTP_201_CREATED)
+async def add_note(
+    merchant_id: uuid.UUID, data: NewNote, user: AnyStaff, session: DbSession
+) -> Note:
+    shop = await _find(merchant_id, session)
+    note = ShopNote(merchant_id=shop.id, user_id=user.id, text=data.text)
+    session.add(note)
+    record(user.id, Event.NOTE_ADDED, session, merchant_id=shop.id)
+    await session.commit()
+    return _note(note, f"{user.first_name} {user.last_name}")
+
+
+def _note(note: ShopNote, by: str) -> Note:
+    return Note(id=note.id, text=note.text, by=by, at=note.created_at)

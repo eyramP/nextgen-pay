@@ -6,19 +6,12 @@ import { Button } from "@/components/ui/button";
 import { ApiError, getSignedIn } from "@/lib/api";
 import { cedis } from "@/lib/money";
 import type { PaymentPage } from "@/lib/payments";
-import { WHY_FAILED, type Payout } from "@/lib/payouts";
+import { PAYOUT_STATUSES, WHY_FAILED, type Payout } from "@/lib/payouts";
 import type { Shop } from "@/lib/refunds";
 import { dateAndTime } from "@/lib/time";
 
 import { PaymentRow } from "../payment-row";
 import { DetailRows, Row } from "../row";
-
-const STATUSES = {
-  waiting: "Waiting for a check",
-  sending: "On its way",
-  paid: "Paid out",
-  failed: "Failed",
-};
 
 /** One payout in a list. Pressing it shows how it was made up, and its payments. */
 export function PayoutRow({
@@ -68,7 +61,7 @@ export function PayoutRow({
       about={`${payout.institution_name}, ${payout.number}`}
       amount={cedis(payout.amount)}
       counts={status === "paid"}
-      status={STATUSES[status]}
+      status={PAYOUT_STATUSES[status]}
       failed={status === "failed"}
     >
       <DetailRows rows={rows} />

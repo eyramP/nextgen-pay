@@ -32,13 +32,38 @@ export const PERIODS = {
 
 export type Period = keyof typeof PERIODS;
 
-export const STATUSES = { paid: "Paid", pending: "Waiting", failed: "Not paid" };
+export const STATUSES = {
+  paid: "Paid",
+  pending: "Waiting",
+  failed: "Not paid",
+};
 
 export type Status = keyof typeof STATUSES;
 
 export function statusText({ status, amount, refunded }: Payment): string {
   if (!refunded) return STATUSES[status];
   return refunded === amount ? "Refunded" : "Partly refunded";
+}
+
+const FAILED = {
+  declined: "The customer declined it.",
+  cancelled: "The customer cancelled it.",
+  insufficient_funds: "There wasn't enough money in the customer's wallet.",
+  no_answer: "The customer didn't answer in time.",
+  not_sent: "The request didn't reach the customer's network.",
+};
+
+const CARD_FAILED = {
+  ...FAILED,
+  declined: "The card was declined.",
+  insufficient_funds: "There wasn't enough money on the customer's card.",
+  no_answer: "The customer didn't choose a card in time.",
+  not_sent: "The payment didn't reach the card company.",
+};
+
+export function whyNotPaid({ channel, failure_reason }: Payment): string {
+  const reasons = channel === "card" ? CARD_FAILED : FAILED;
+  return reasons[failure_reason ?? "declined"];
 }
 
 export type PaymentPage = {
@@ -70,10 +95,16 @@ export const paymentPath = (shop: string, id: string) =>
   `/merchants/${shop}/payments/${id}`;
 
 /** The latest payments, followed by the older ones that were loaded before */
-export function withLatest(shown: PaymentPage, latest: PaymentPage): PaymentPage {
-  const last = shown.payments.findIndex((p) => p.id === latest.payments.at(-1)?.id);
+export function withLatest(
+  shown: PaymentPage,
+  latest: PaymentPage,
+): PaymentPage {
+  const last = shown.payments.findIndex(
+    (p) => p.id === latest.payments.at(-1)?.id,
+  );
   // Without an overlap there may be some in between, so start over from the latest
-  if (!latest.next || last < 0 || last === shown.payments.length - 1) return latest;
+  if (!latest.next || last < 0 || last === shown.payments.length - 1)
+    return latest;
   return {
     payments: [...latest.payments, ...shown.payments.slice(last + 1)],
     next: shown.next,

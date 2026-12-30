@@ -8,7 +8,7 @@ import asyncio
 import uuid
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import and_, exists, func, or_
+from sqlalchemy import and_, exists, func, or_, tuple_
 from sqlalchemy.orm import aliased
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -352,6 +352,29 @@ async def list_refunds(payment_id: uuid.UUID, session: AsyncSession) -> list[Ref
         .order_by(col(Refund.created_at).desc(), col(Refund.id).desc())
     )
     return list(refunds.all())
+
+
+async def list_for_shop(
+    merchant_id: uuid.UUID, limit: int, before: uuid.UUID | None, session: AsyncSession
+) -> tuple[list[tuple[Refund, Payment]], uuid.UUID | None]:
+    """Newest first, with their payments, and where the next page starts if any"""
+    query = (
+        select(Refund, Payment)
+        .join(Payment, col(Payment.id) == col(Refund.payment_id))
+        .where(Refund.merchant_id == merchant_id)
+    )
+    if before:
+        last = await session.get(Refund, before)
+        if last is None or last.merchant_id != merchant_id:
+            raise api_error(404, "Refund not found")
+        query = query.where(
+            tuple_(col(Refund.created_at), col(Refund.id))
+            < tuple_(last.created_at, last.id)
+        )
+    query = query.order_by(col(Refund.created_at).desc(), col(Refund.id).desc())
+    found = list((await session.exec(query.limit(limit + 1))).all())
+    page = found[:limit]
+    return page, page[-1][0].id if len(found) > limit else None
 
 
 async def on_home(

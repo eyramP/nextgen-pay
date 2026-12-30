@@ -7,6 +7,7 @@ import {
   type Payment,
   type PaymentPage,
 } from "@/lib/payments";
+import { isId } from "@/lib/id";
 import { getMe, signedInFind, signedInGet, type Me } from "@/lib/session";
 
 import { NoBusiness } from "../no-business";
@@ -65,13 +66,11 @@ async function Payments({ query }: { query: Query }) {
   );
 }
 
-const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
 /** The address only says which payment, not in which of someone's shops. The API checks
  * that they may see it. */
 async function find(id: string | string[], shops: Me["merchants"]) {
   // It goes into the address of the API, so nothing else may
-  if (typeof id !== "string" || !ID.test(id)) return null;
+  if (!isId(id)) return null;
   const found = await Promise.all(
     shops.map(async (shop) => {
       const payment = await signedInFind<Payment>(

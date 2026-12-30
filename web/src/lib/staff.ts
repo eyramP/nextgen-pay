@@ -1,3 +1,6 @@
+import type { Payment } from "./payments";
+import type { PayoutAccount } from "./payouts";
+import type { Refund } from "./refunds";
 import type { Me } from "./session";
 
 export type Person = {
@@ -10,6 +13,8 @@ export type Person = {
 
 export const PEOPLE_PATH = "/staff/people";
 
+export type ShopName = { id: string; code: string; business_name: string };
+
 export type LogLine = {
   id: number;
   at: string;
@@ -17,6 +22,9 @@ export type LogLine = {
   /** Null when it was done with a command on the server */
   by: string | null;
   about: string | null;
+  shop: ShopName | null;
+  /** What was searched for, without private parts */
+  detail: string | null;
 };
 
 export type LogPage = { lines: LogLine[]; next: number | null };
@@ -28,10 +36,15 @@ export const EVENTS: Record<string, string> = {
   code_failed: "Entered a wrong code",
   authenticator_set_up: "Set up their authenticator app",
   authenticator_reset: "Reset an authenticator app",
+  shop_searched: "Searched for a shop",
+  shop_opened: "Opened a shop",
+  note_added: "Added a note",
 };
 
 export type LogFilters = {
   person: string;
+  /** Its code */
+  shop: string;
   event: string;
   first_day: string;
   last_day: string;
@@ -47,3 +60,51 @@ export function activityPath(
   }
   return `/staff/activity?${query}`;
 }
+
+/** What happened, and what was searched for */
+export const whatHappened = ({
+  event,
+  detail,
+}: Pick<LogLine, "event" | "detail">) =>
+  `${EVENTS[event] ?? event}${detail ? `: ${detail}` : ""}`;
+
+export type FoundShop = ShopName & {
+  /** Their emails */
+  owners: string[];
+};
+
+export type FoundShops = { shops: FoundShop[]; next: string | null };
+
+export type StaffShop = ShopName & {
+  kind: "individual" | "business";
+  created_at: string;
+  /** 195 is 1.95% */
+  fee_bps: number;
+  payment_limit: number;
+  daily_limit: number;
+  balance: number;
+  team: {
+    name: string;
+    email: string;
+    role: Me["merchants"][number]["role"];
+    status: "pending" | "active" | "locked";
+  }[];
+  account: PayoutAccount | null;
+  /** The one that takes over later */
+  change: PayoutAccount | null;
+};
+
+export type ShopRefund = Refund &
+  Pick<Payment, "customer_phone" | "card_brand" | "card_last4"> & {
+    payment_id: string;
+  };
+
+export type ShopRefunds = { refunds: ShopRefund[]; next: string | null };
+
+export type Note = { id: number; text: string; by: string; at: string };
+
+export type Notes = { notes: Note[]; next: number | null };
+
+export const SEARCH_PATH = "/staff/shops/search";
+
+export const staffShopPath = (id: string) => `/staff/shops/${id}`;

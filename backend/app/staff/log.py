@@ -7,9 +7,10 @@ from sqlmodel import col, or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.auth.service import full_names
+from backend.app.merchants.service import find_merchants
 from backend.app.payments.periods import day_range
 from backend.app.staff.models import Activity, Event
-from backend.app.staff.schema import LogLine, LogPage
+from backend.app.staff.schema import LogLine, LogPage, ShopName
 
 PAGE_SIZE = 25
 
@@ -17,16 +18,20 @@ PAGE_SIZE = 25
 async def get_page(
     session: AsyncSession,
     *,
-    person: uuid.UUID | None,
-    event: Event | None,
-    first_day: date | None,
-    last_day: date | None,
-    before: int | None,
+    person: uuid.UUID | None = None,
+    shop: uuid.UUID | None = None,
+    event: Event | None = None,
+    first_day: date | None = None,
+    last_day: date | None = None,
+    before: int | None = None,
+    limit: int = PAGE_SIZE,
 ) -> LogPage:
     """Newest first. What someone did, and what was done to them"""
     wanted = []
     if person:
         wanted.append(or_(Activity.user_id == person, Activity.about_user_id == person))
+    if shop:
+        wanted.append(Activity.merchant_id == shop)
     if event:
         wanted.append(Activity.event == event.value)
     if first_day:
@@ -40,14 +45,21 @@ async def get_page(
             select(Activity)
             .where(*wanted)
             .order_by(col(Activity.id).desc())
-            .limit(PAGE_SIZE + 1)
+            .limit(limit + 1)
         )
     ).all()
-    page = found[:PAGE_SIZE]
+    page = found[:limit]
     names = await full_names(
         {id for line in page for id in (line.user_id, line.about_user_id) if id},
         session,
     )
+    found_shops = await find_merchants(
+        {line.merchant_id for line in page if line.merchant_id}, session
+    )
+    shops = {
+        shop.id: ShopName.model_validate(shop, from_attributes=True)
+        for shop in found_shops
+    }
     return LogPage(
         lines=[
             LogLine(
@@ -56,8 +68,10 @@ async def get_page(
                 event=line.event,
                 by=names.get(line.user_id),
                 about=names.get(line.about_user_id),
+                shop=shops.get(line.merchant_id),
+                detail=line.detail,
             )
             for line in page
         ],
-        next=page[-1].id if len(found) > PAGE_SIZE else None,
+        next=page[-1].id if len(found) > limit else None,
     )

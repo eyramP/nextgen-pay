@@ -1,9 +1,14 @@
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
-from backend.app.auth.models import StaffRole
+from backend.app.auth.models import AccountStatus, StaffRole
+from backend.app.core.phone import HiddenPhone
+from backend.app.merchants.models import MerchantKind, MerchantRole
+from backend.app.payments.schema import RefundView
+from backend.app.payouts.schema import PayoutAccountView
 
 
 class Code(BaseModel):
@@ -42,14 +47,104 @@ class Person(BaseModel):
     has_authenticator: bool
 
 
+class ShopName(BaseModel):
+    id: uuid.UUID
+    code: str
+    business_name: str
+
+
 class LogLine(BaseModel):
     id: int
     at: datetime
     event: str
     by: str | None  # nobody when it was done on the server
     about: str | None
+    shop: ShopName | None
+    detail: str | None
 
 
 class LogPage(BaseModel):
     lines: list[LogLine]
     next: int | None  # ask for what came before this one
+
+
+class Search(BaseModel):
+    """Sent in the request, never in the address, because it can hold an email"""
+
+    text: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=3,
+            max_length=100,
+            pattern=r"^[^\x00-\x1f\x7f]*$",
+        ),
+    ]
+    after: uuid.UUID | None = None
+
+
+class FoundShop(ShopName):
+    owners: list[str]  # their emails
+
+
+class FoundShops(BaseModel):
+    shops: list[FoundShop]
+    # Send this as "after" to get the next page
+    next: uuid.UUID | None
+
+
+class TeamMember(BaseModel):
+    name: str
+    email: str
+    role: MerchantRole
+    status: AccountStatus
+
+
+class ShopPage(ShopName):
+    kind: MerchantKind
+    created_at: datetime
+    fee_bps: int
+    # Pesewas
+    payment_limit: int
+    daily_limit: int
+    balance: int
+    team: list[TeamMember]
+    # Where payouts go, and the account that takes over later
+    account: PayoutAccountView | None
+    change: PayoutAccountView | None
+
+
+class ShopRefund(RefundView):
+    payment_id: uuid.UUID
+    customer_phone: HiddenPhone | None
+    card_brand: str | None
+    card_last4: str | None
+
+
+class ShopRefunds(BaseModel):
+    refunds: list[ShopRefund]
+    next: uuid.UUID | None
+
+
+class NewNote(BaseModel):
+    text: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=1000,
+            pattern=r"^[^\x00-\x09\x0b-\x1f\x7f]*$",  # new lines are fine
+        ),
+    ]
+
+
+class Note(BaseModel):
+    id: int
+    text: str
+    by: str
+    at: datetime
+
+
+class Notes(BaseModel):
+    notes: list[Note]
+    next: int | None

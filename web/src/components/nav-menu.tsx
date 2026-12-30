@@ -3,12 +3,25 @@
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 
 export type NavPage = { href: string; name: string; Icon: LucideIcon };
 
 /** At the top on a computer, along the bottom on a phone */
 export function NavMenu({ pages }: { pages: readonly NavPage[] }) {
-  const path = usePathname();
+  return (
+    // The address of a page like /staff/shops/[id] is only known when someone opens it
+    <Suspense fallback={<Links pages={pages} />}>
+      <LinksHere pages={pages} />
+    </Suspense>
+  );
+}
+
+function LinksHere({ pages }: { pages: readonly NavPage[] }) {
+  return <Links pages={pages} path={usePathname()} />;
+}
+
+function Links({ pages, path }: { pages: readonly NavPage[]; path?: string }) {
   return (
     <nav
       aria-label="Main"

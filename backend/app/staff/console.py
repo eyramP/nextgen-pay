@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from backend.app.auth.deps import CurrentSession, DbSession
 from backend.app.auth.models import StaffRole
 from backend.app.auth.schema import Message
+from backend.app.merchants.service import get_by_code
 from backend.app.staff import log, people, sessions
 from backend.app.staff.deps import require_staff
 from backend.app.staff.models import Event
@@ -51,14 +52,20 @@ async def get_activity(
     session: DbSession,
     person: uuid.UUID | None = None,
     event: Event | None = None,
+    # Its code, as in its payment link
+    shop: Annotated[str | None, Query(pattern="^[A-Za-z0-9]{1,20}$")] = None,
     first_day: date | None = None,
     last_day: date | None = None,
     before: Annotated[int | None, Query(ge=1, lt=2**63)] = None,
 ) -> LogPage:
+    merchant = await get_by_code(shop.lower(), session) if shop else None
+    if shop and merchant is None:
+        return LogPage(lines=[], next=None)
     return await log.get_page(
         session,
         person=person,
         event=event,
+        shop=merchant.id if merchant else None,
         first_day=first_day,
         last_day=last_day,
         before=before,

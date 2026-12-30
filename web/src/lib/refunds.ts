@@ -3,6 +3,12 @@ import type { Me } from "./session";
 
 export type RefundFailure = "account" | "provider" | "not_sent";
 
+export const REFUND_STATUSES = {
+  sending: "On its way",
+  refunded: "Refunded",
+  failed: "Failed",
+};
+
 export const WHY_REFUND_FAILED: Record<RefundFailure, string> = {
   account: "The customer's wallet or card couldn't receive the money.",
   provider: "Something went wrong at the company that sends the money.",
