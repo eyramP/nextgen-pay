@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from backend.app.auth.schema import SignUp
 from backend.app.core.celery_app import celery_app
 from backend.app.core.config import Settings
+from backend.app.core.db import engine
 from backend.app.core.tasks import private_image
 from backend.app.core.utils.image import validate_image
 from backend.app.core.utils.private_image import image_link
@@ -17,7 +18,14 @@ from backend.app.main import app
 from backend.tests.conftest import client
 
 
-def test_migrations_match_the_models_and_can_be_undone():
+@pytest.fixture
+async def new_connections():
+    """Open ones remember the old tables, so the next test would fail"""
+    yield
+    await engine.dispose()
+
+
+def test_migrations_match_the_models_and_can_be_undone(new_connections):
     config = Config("alembic.ini")
     command.check(config)
     command.downgrade(config, "base")
