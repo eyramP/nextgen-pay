@@ -51,3 +51,7 @@ holidays:
 # make staff args="ama@example.com support Ama Mensah"
 staff:
 	$(COMPOSE) exec api python -m backend.app.scripts.add_staff $(args)
+
+# When someone lost their phone and no admin can sign in. make reset-authenticator args="ama@example.com"
+reset-authenticator:
+	$(COMPOSE) exec api python -m backend.app.scripts.reset_authenticator $(args)

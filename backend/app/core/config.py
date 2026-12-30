@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     # Tries at the code for one person, from all addresses together
     STAFF_CODES_PER_PERSON: int = 5
     STAFF_CODE_WINDOW_MINUTES: int = 15
+    # Staff are signed out after this long without doing anything, and after this long
+    # in any case
+    STAFF_IDLE_MINUTES: int = 30
+    STAFF_SESSION_HOURS: int = 12
 
     CLOUDINARY_CLOUD_NAME: str = ""
     CLOUDINARY_API_KEY: str = ""

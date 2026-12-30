@@ -69,3 +69,7 @@ class UserSession(SQLModel, table=True):
     revoked_at: datetime | None = Field(
         default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
     )
+    # When someone on our staff last did something. Empty for shops, who stay signed in
+    used_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )

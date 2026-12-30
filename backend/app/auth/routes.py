@@ -122,7 +122,7 @@ async def verify_login(
         # An emailed code never signs in staff. It only lets them set up their app
         _go_on(response, user, SignInStep.SET_UP, settings.STAFF_SET_UP_MINUTES)
         return NextStep(message="Set up your authenticator app", next="set_up")
-    session_id = await service.start_session(user.id, session)
+    session_id = await service.start_session(user, session)
     sign_in_browser(response, user.id, session_id)
     return NextStep(message="Signed in", next="done")
 

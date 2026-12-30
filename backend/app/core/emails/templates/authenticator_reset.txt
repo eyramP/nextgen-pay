@@ -1,0 +1,14 @@
+{% extends "base.txt" %}
+
+{% block header %} Your authenticator app was reset {% endblock %}
+
+{% block content %}
+Hello,
+
+{% if admin %}{{ admin }} reset your authenticator app.{% else %}Your authenticator app was reset with a command on the server.{% endif %} You are signed out everywhere, and your old codes and backup codes don't work any more.
+
+The next time you sign in, you set the app up again: {{ login_url }}
+
+If you didn't ask for this, tell an admin at once, or write to {{ support_email }}.
+
+{% endblock %}

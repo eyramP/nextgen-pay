@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
+import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 
 import { SignOutButton } from "@/components/sign-out-button";
 import { SimulatedBanner } from "@/components/simulated-banner";
 import { SITE_NAME } from "@/lib/config";
+import { getStaff } from "@/lib/session";
 
 import { StaffMenu } from "./menu";
+import { StaySignedIn } from "./stay-signed-in";
 
 export const metadata: Metadata = {
   title: { default: "Staff", template: `%s · Staff · ${SITE_NAME}` },
@@ -23,13 +26,29 @@ export default function StaffLayout({ children }: LayoutProps<"/staff">) {
               Staff
             </span>
           </p>
-          <Suspense>
-            <StaffMenu />
+          <Suspense fallback={<StaffMenu />}>
+            <MyMenu />
           </Suspense>
           <SignOutButton />
         </header>
         <main>{children}</main>
       </div>
+    </>
+  );
+}
+
+async function MyMenu() {
+  let admin = false;
+  try {
+    admin = (await getStaff()).staff_role === "admin";
+  } catch (e) {
+    unstable_rethrow(e); // goes to the sign-in page, for example
+    // An error here would replace the whole page, and the page has its own
+  }
+  return (
+    <>
+      <StaffMenu admin={admin} />
+      <StaySignedIn />
     </>
   );
 }

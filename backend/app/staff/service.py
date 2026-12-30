@@ -107,15 +107,28 @@ async def sign_in(user: User, code: str, session: AsyncSession) -> uuid.UUID:
 
 async def _sign_in(user: User, event: Event, session: AsyncSession) -> uuid.UUID:
     record(user.id, event, session)
-    session_id = await start_session(user.id, session)  # commits all of it
+    session_id = await start_session(user, session)  # commits all of it
     await clear_staff_code_limit(user.id)
     return session_id
 
 
-async def _refuse(user: User, session: AsyncSession) -> None:
+async def _refuse(user: User, session: AsyncSession, status: int = 401) -> None:
     record(user.id, Event.CODE_FAILED, session)
     await session.commit()
-    raise api_error(401, "That code isn't right", "Wait for the next one and try again")
+    raise api_error(
+        status, "That code isn't right", "Wait for the next one and try again"
+    )
+
+
+async def use_code(user: User, code: str, session: AsyncSession) -> None:
+    """For one action that a session alone isn't enough for. Lock the user before, and
+    commit it together with the action. Backup codes are only for signing in."""
+    await limit_staff_codes(user.id)
+    authenticator = await session.get(Authenticator, user.id)
+    if authenticator is None or not _is_right(authenticator, code):
+        # Not 401, which would sign the person out
+        await _refuse(user, session, 400)
+    await clear_staff_code_limit(user.id)
 
 
 def _already_set_up():

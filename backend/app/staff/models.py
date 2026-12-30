@@ -39,6 +39,7 @@ class Event(str, Enum):
     AUTHENTICATOR_SET_UP = "authenticator_set_up"
     SIGNED_IN = "signed_in"
     SIGNED_IN_WITH_BACKUP_CODE = "signed_in_with_backup_code"
+    AUTHENTICATOR_RESET = "authenticator_reset"
 
 
 class Activity(SQLModel, table=True):
@@ -51,10 +52,15 @@ class Activity(SQLModel, table=True):
         default=None,
         sa_column=Column(BigInteger, Identity(always=True), primary_key=True),
     )
-    user_id: uuid.UUID = Field(foreign_key="user.id", index=True)
+    # Empty when it was done with a command on the server
+    user_id: uuid.UUID | None = Field(foreign_key="user.id", index=True)
     # An Event
     event: str = Field(max_length=40)
+    # The colleague it was done to
+    about_user_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", index=True
+    )
     created_at: datetime = Field(
         default_factory=utc_now,
-        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False, index=True),
     )

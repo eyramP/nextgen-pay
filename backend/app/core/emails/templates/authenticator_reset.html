@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block title %} Your authenticator app was reset {% endblock %}
+
+{% block header %} Your authenticator app was reset {% endblock %}
+
+{% block content %}
+<p>Hello,</p>
+
+<p>{% if admin %}{{ admin }} reset your authenticator app.{% else %}Your authenticator app was reset with a command on the server.{% endif %} You are signed out everywhere, and your old codes and backup codes don't work any more.</p>
+
+<p>The next time you <a href="{{ login_url }}">sign in</a>, you set the app up again.</p>
+
+<p>If you didn't ask for this, tell an admin at once, or write to {{ support_email }}.</p>
+
+{% endblock %}

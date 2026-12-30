@@ -29,6 +29,7 @@ from backend.app.core.logging import get_logger
 from backend.app.merchants.models import MerchantMember, MerchantRole
 from backend.app.merchants.service import new_merchant
 from backend.app.notifications.service import forget_sessions
+from backend.app.staff import sessions as staff_sessions
 from backend.app.staff.activity import record
 from backend.app.staff.models import Event
 
@@ -223,11 +224,18 @@ async def end_all_sessions(user_id: uuid.UUID, session: AsyncSession) -> None:
     await _revoke_sessions(session, col(UserSession.user_id) == user_id)
 
 
-async def start_session(user_id: uuid.UUID, session: AsyncSession) -> uuid.UUID:
+async def start_session(user: User, session: AsyncSession) -> uuid.UUID:
+    now = utc_now()
+    lifetime = (
+        timedelta(hours=settings.STAFF_SESSION_HOURS)
+        if user.staff_role
+        else timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRATION_DAYS)
+    )
     user_session = UserSession(
-        user_id=user_id,
-        expires_at=utc_now()
-        + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRATION_DAYS),
+        user_id=user.id,
+        created_at=now,
+        expires_at=now + lifetime,
+        used_at=now if user.staff_role else None,
     )
     session.add(user_session)
     await session.commit()
@@ -248,7 +256,7 @@ async def get_session_user(
 
     session_id = uuid.UUID(payload["sid"])
     result = await session.exec(
-        select(User)
+        select(User, UserSession)
         .join(UserSession, col(UserSession.user_id) == col(User.id))
         .where(
             UserSession.id == session_id,
@@ -257,8 +265,11 @@ async def get_session_user(
             UserSession.expires_at > utc_now(),
         )
     )
-    user = result.first()
-    if not user:
+    found = result.first()
+    if not found:
+        raise signed_out
+    user, user_session = found
+    if user.staff_role and not staff_sessions.is_open(user_session):
         raise signed_out
     check_can_sign_in(user)
     return user, session_id

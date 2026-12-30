@@ -68,7 +68,7 @@ its `service.py`.
 | `backend/app/payouts` | Sending shops their money, and the simulated companies that do it |
 | `backend/app/moneycheck` | The daily check that providers hold as much as the ledger says |
 | `backend/app/notifications` | The list behind the bell, and messages on people's devices |
-| `backend/app/staff` | Our own staff: signing in with an authenticator app, and the log of what they do |
+| `backend/app/staff` | Our own staff: signing in with an authenticator app, lost phones, and the log of what they do |
 | `backend/app/core` | Settings, database, email, limits and background tasks |
 | `web` | The web app: dashboard, checkout and receipts |
 
@@ -144,7 +144,7 @@ packages with known security problems.
 
 - [Trying payments and payouts](docs/testing-payments.md): numbers and test cards for every outcome
 - [Setting up notifications](docs/notifications.md): connecting your own Firebase project
-- [Our own staff](docs/staff.md): adding someone, and signing in with an authenticator app
+- [Our own staff](docs/staff.md): adding someone, signing in with an authenticator app, a lost phone, and who did what
 - [Running NextGen Pay](docs/running.md): on a phone, the daily money check, and putting it online
 - [Rules for working on the code](AGENTS.md)
 

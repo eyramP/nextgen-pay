@@ -128,6 +128,16 @@ def send_payout_problem_email(
     )
 
 
+def send_authenticator_reset_email(email: str, admin: str | None) -> None:
+    queue_email(
+        "authenticator_reset",
+        "Your authenticator app was reset",
+        email,
+        admin=admin,
+        login_url=f"{settings.WEB_BASE_URL}/login",
+    )
+
+
 def send_password_reset_email(email: str, token: str) -> None:
     queue_email(
         "password_reset",

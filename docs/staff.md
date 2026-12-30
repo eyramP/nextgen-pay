@@ -41,3 +41,25 @@ The first time:
 
 After that you sign in with your password and a code from the app. A new password never replaces
 the app. After 5 wrong codes there is a wait of 15 minutes, or 2 on your own computer.
+
+You are signed out after 30 minutes without using the pages, with a warning 2 minutes before, and
+after 12 hours in any case. The server decides this. Clicking, typing and scrolling count as use,
+what the page asks by itself doesn't.
+
+## A lost phone
+
+With a backup code you can still sign in. Without one, an admin opens **Our staff**, presses
+**Lost phone** and enters a new code from their own app. Speak to the colleague first, so you know
+it is really them. They are signed out everywhere, get an email, and set up the app again when they
+next sign in. Nobody can reset their own.
+
+If no admin can sign in any more, use the command on the server:
+
+```bash
+make reset-authenticator args="ama@example.com"
+```
+
+## Who did what
+
+Admins read the log under **Activity**, by person, by what happened and by date. The database
+refuses to change or delete a line. What was done with a command shows as "Command on the server".

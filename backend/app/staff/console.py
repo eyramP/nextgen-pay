@@ -1,0 +1,65 @@
+"""What staff use once they are signed in. Every route names the roles it is for"""
+
+import uuid
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
+
+from backend.app.auth.deps import CurrentSession, DbSession
+from backend.app.auth.models import StaffRole
+from backend.app.auth.schema import Message
+from backend.app.staff import log, people, sessions
+from backend.app.staff.deps import require_staff
+from backend.app.staff.models import Event
+from backend.app.staff.schema import Code, LogPage, Person, TimeLeft
+
+router = APIRouter(prefix="/staff", tags=["staff"])
+
+all_staff = Depends(require_staff(*StaffRole))
+only_admins = Depends(require_staff(StaffRole.ADMIN))
+
+
+@router.get("/session", dependencies=[all_staff])
+async def get_time_left(signed_in: CurrentSession, session: DbSession) -> TimeLeft:
+    """Asking doesn't count as use"""
+    return await sessions.get_time_left(signed_in[1], session)
+
+
+@router.post("/session/used", dependencies=[all_staff])
+async def stay_signed_in(signed_in: CurrentSession, session: DbSession) -> TimeLeft:
+    """The page sends this when the person does something"""
+    return await sessions.stay_signed_in(signed_in[1], session)
+
+
+@router.get("/people", dependencies=[only_admins])
+async def list_people(session: DbSession) -> list[Person]:
+    return await people.list_people(session)
+
+
+@router.post("/people/{user_id}/authenticator/reset", dependencies=[only_admins])
+async def reset_authenticator(
+    user_id: uuid.UUID, data: Code, signed_in: CurrentSession, session: DbSession
+) -> Message:
+    admin, session_id = signed_in
+    await people.reset_colleague(admin, session_id, user_id, data.code, session)
+    return Message(message="Their authenticator app was reset")
+
+
+@router.get("/activity", dependencies=[only_admins])
+async def get_activity(
+    session: DbSession,
+    person: uuid.UUID | None = None,
+    event: Event | None = None,
+    first_day: date | None = None,
+    last_day: date | None = None,
+    before: Annotated[int | None, Query(ge=1, lt=2**63)] = None,
+) -> LogPage:
+    return await log.get_page(
+        session,
+        person=person,
+        event=event,
+        first_day=first_day,
+        last_day=last_day,
+        before=before,
+    )
