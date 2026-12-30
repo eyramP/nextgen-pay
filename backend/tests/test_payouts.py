@@ -14,6 +14,7 @@ from backend.app.ledger.models import AccountKind, LedgerTransaction
 from backend.app.merchants.models import MerchantMember, MerchantRole
 from backend.app.merchants.service import new_merchant
 from backend.app.payments.models import Payment
+from backend.app.payouts import holidays as calendar
 from backend.app.payouts import payday
 from backend.app.payouts.models import (
     Holiday,
@@ -518,7 +519,8 @@ async def test_never_in_production(ama, paid_shop, db, monkeypatch):
     assert (await db.exec(select(Payout))).all() == []
 
 
-async def test_changing_the_holidays(db, capsys):
+async def test_changing_the_holidays(db, capsys, monkeypatch):
+    monkeypatch.setattr(calendar, "utc_now", lambda: SEVEN)
     day = date(2027, 10, 13)
     try:
         await holidays.add(day, "A new holiday")

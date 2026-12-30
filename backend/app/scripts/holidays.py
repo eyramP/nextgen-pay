@@ -3,17 +3,26 @@
 make holidays
 make holidays args="add 2027-03-10 Shaqq Day"
 make holidays args="remove 2027-03-10"
+
+Only days from tomorrow on can change. Staff can do the same under Money.
 """
 
 import argparse
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date
 
+from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlmodel import col, select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.core.db import async_session, engine
 from backend.app.core.model_registry import load_models
 from backend.app.payouts.models import Holiday
+from backend.app.staff import holidays
+from backend.app.staff.schema import HolidayName
 
 
 async def show() -> None:
@@ -24,18 +33,29 @@ async def show() -> None:
 
 async def add(day: date, name: str) -> None:
     """Or give it another name"""
-    async with async_session() as session:
-        await session.merge(Holiday(day=day, name=name))
-        await session.commit()
+    try:
+        name = HolidayName(name=name).name
+    except ValidationError:
+        raise SystemExit("A name has 2 to 100 characters") from None
+    async with _change() as session:
+        if await session.get(Holiday, day):
+            await holidays.rename(None, day, name, session)
+        else:
+            await holidays.add(None, day, name, session)
 
 
 async def remove(day: date) -> None:
+    async with _change() as session:
+        await holidays.remove(None, day, session)
+
+
+@asynccontextmanager
+async def _change() -> AsyncIterator[AsyncSession]:
     async with async_session() as session:
-        holiday = await session.get(Holiday, day)
-        if holiday is None:
-            raise SystemExit(f"{day} is not in the list")
-        await session.delete(holiday)
-        await session.commit()
+        try:
+            yield session
+        except HTTPException as e:
+            raise SystemExit(e.detail["message"]) from None
 
 
 async def main(args: argparse.Namespace) -> None:

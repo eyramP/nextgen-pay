@@ -32,7 +32,7 @@ function Links({ pages, path }: { pages: readonly NavPage[]; path?: string }) {
           key={href}
           href={href}
           aria-current={path === href ? "page" : undefined}
-          className="flex min-h-14 min-w-20 flex-col items-center justify-center gap-0.5 text-sm font-medium text-muted-foreground aria-[current=page]:font-bold aria-[current=page]:text-foreground sm:min-h-11 sm:flex-row sm:gap-2"
+          className="flex min-h-14 min-w-16 flex-col items-center justify-center gap-0.5 text-sm font-medium text-muted-foreground aria-[current=page]:font-bold aria-[current=page]:text-foreground sm:min-h-11 sm:flex-row sm:gap-2"
         >
           <Icon aria-hidden="true" className="size-5" />
           {name}

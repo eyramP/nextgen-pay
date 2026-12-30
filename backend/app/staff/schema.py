@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
@@ -240,11 +240,87 @@ class ShopPapers(PapersView):
     details: PapersDetails | None
 
 
+class HolidayName(BaseModel):
+    name: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=2,
+            max_length=100,
+            pattern=r"^[^\x00-\x1f\x7f]*$",
+        ),
+    ]
+
+
+class NewHoliday(HolidayName):
+    day: date
+
+
+class SeenHolidays(BaseModel):
+    """What someone compared before they confirm a year"""
+
+    days: list[date] = Field(max_length=366)
+
+
+class HolidayView(BaseModel):
+    day: date
+    name: str
+    can_change: bool
+
+
+class YearOfHolidays(BaseModel):
+    year: int
+    # That can be opened
+    years: list[int]
+    days: list[HolidayView]
+    # Until then they are only what we expect
+    confirmed_at: datetime | None
+    confirmed_by: str | None
+    # Between which days one can be added
+    first_change: date
+    last_change: date
+
+
+class MoneyCheckView(BaseModel):
+    """What the check of one day found, for one provider"""
+
+    id: str
+    day: date
+    provider: str
+    simulated: bool
+    checked_at: datetime
+    # Pesewas, both without what was under way
+    held: int  # says the provider
+    recorded: int  # in our ledger
+    difference: int
+
+
+class MoneyChecks(BaseModel):
+    # Newest first
+    checks: list[MoneyCheckView]
+    # Send this as "before" to get older ones
+    next: date | None
+
+
+class MoneyProblem(BaseModel):
+    provider: str
+    simulated: bool
+    # The last one, when it found a difference
+    check: MoneyCheckView | None
+    # How many payments, refunds and payouts are under way for more than a day
+    late: int
+    late_since: datetime | None
+
+
 class ToDo(BaseModel):
     # That sent their papers, oldest first
     businesses: list[BusinessToCheck]
     # Large ones that wait for a check, oldest first
     payouts: list[PayoutToCheck]
+    # What doesn't add up at a provider
+    money: list[MoneyProblem]
+    # The year whose holidays someone has to confirm
+    holidays: int | None
     # For this person to answer, oldest first
     waiting: list[ChangeView]
     # What they asked for themselves, newest first

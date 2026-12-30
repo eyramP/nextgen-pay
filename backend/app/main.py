@@ -17,6 +17,8 @@ from backend.app.payments.checkout import router as checkout_router
 from backend.app.payments.routes import router as payments_router
 from backend.app.payouts.routes import router as payouts_router
 from backend.app.staff.console import router as console_router
+from backend.app.staff.holidays import router as staff_holidays_router
+from backend.app.staff.money import router as staff_money_router
 from backend.app.staff.papers import router as staff_papers_router
 from backend.app.staff.payouts import router as staff_payouts_router
 from backend.app.staff.routes import router as staff_router
@@ -140,6 +142,8 @@ api_router.include_router(console_router)
 api_router.include_router(staff_shops_router)
 api_router.include_router(staff_payouts_router)
 api_router.include_router(staff_papers_router)
+api_router.include_router(staff_holidays_router)
+api_router.include_router(staff_money_router)
 api_router.include_router(merchants_router)
 api_router.include_router(payments_router)
 api_router.include_router(checkout_router)

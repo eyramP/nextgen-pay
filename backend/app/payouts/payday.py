@@ -79,7 +79,7 @@ async def pay_if_due() -> int:
             ):
                 logger.error(
                     f"Add the public holidays of {today.year + 1}, or payouts will go "
-                    "out on them. See make holidays"
+                    "out on them. Finance does this under Money"
                 )
         await session.commit()
     return len(started)

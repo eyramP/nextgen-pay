@@ -3,21 +3,22 @@ import type { Metadata } from "next";
 import { signedInGet } from "@/lib/session";
 import {
   activityPath,
+  isAdmin,
   PEOPLE_PATH,
   type LogPage,
   type Person,
 } from "@/lib/staff";
 
-import { AdminPage } from "../admin-page";
+import { RolePage } from "../role-page";
 import { ActivityLog } from "./activity-log";
 
 export const metadata: Metadata = { title: "Activity" };
 
 export default function ActivityPage() {
   return (
-    <AdminPage title="Activity">
+    <RolePage allows={isAdmin} title="Activity">
       <Log />
-    </AdminPage>
+    </RolePage>
   );
 }
 

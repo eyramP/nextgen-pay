@@ -5,10 +5,13 @@ and payouts go on.
 """
 
 import asyncio
+import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
-from sqlmodel import select
+from sqlmodel import col, select
+from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.auth.models import utc_now
 from backend.app.core.background import Lock, only_one
@@ -30,6 +33,7 @@ logger = get_logger()
 PROVIDER_TIMEOUT_SECONDS = 30
 # Every provider has answered long before this
 LATE_AFTER = timedelta(days=1)
+DAYS_AT_ONCE = 30
 
 
 @dataclass(frozen=True)
@@ -59,7 +63,11 @@ class Comparison:
 
 async def providers() -> list[str]:
     async with async_session() as session:
-        return sorted({*await ledger.providers(session), *payment_providers.PROVIDERS})
+        return await _providers(session)
+
+
+async def _providers(session: AsyncSession) -> list[str]:
+    return sorted({*await ledger.providers(session), *payment_providers.PROVIDERS})
 
 
 async def compare(provider: str) -> Comparison | None:
@@ -73,11 +81,7 @@ async def compare(provider: str) -> Comparison | None:
         await session.connection(
             execution_options={"isolation_level": "REPEATABLE READ"}
         )
-        under_way = {
-            **await payments.under_way(provider, session),
-            **await refunds.under_way(provider, session),
-            **await payday.under_way(provider, session),
-        }
+        under_way = await _under_way(provider, session)
         recorded, recorded_later = await ledger.held_by(provider, now, session)
     leaving_out = under_way.keys() | recorded_later
     try:
@@ -97,8 +101,20 @@ async def compare(provider: str) -> Comparison | None:
         held=held,
         recorded=recorded,
         under_way=len(under_way),
-        late=sum(created_at < now - LATE_AFTER for created_at in under_way.values()),
+        late=len(_late(under_way, now)),
     )
+
+
+async def _under_way(provider: str, session: AsyncSession) -> dict[uuid.UUID, datetime]:
+    return {
+        **await payments.under_way(provider, session),
+        **await refunds.under_way(provider, session),
+        **await payday.under_way(provider, session),
+    }
+
+
+def _late(under_way: dict[uuid.UUID, datetime], now: datetime) -> list[datetime]:
+    return [began for began in under_way.values() if began < now - LATE_AFTER]
 
 
 async def check_if_due() -> int:
@@ -136,3 +152,49 @@ async def check_if_due() -> int:
             await session.commit()
             checked += 1
     return checked
+
+
+async def results(
+    before: date | None, session: AsyncSession
+) -> tuple[Sequence[MoneyCheck], date | None]:
+    """Newest first, and the day to continue before when there are older ones"""
+    query = select(MoneyCheck.day).distinct().order_by(col(MoneyCheck.day).desc())
+    if before:
+        query = query.where(MoneyCheck.day < before)
+    days = (await session.exec(query.limit(DAYS_AT_ONCE + 1))).all()
+    shown = days[:DAYS_AT_ONCE]
+    checks = await session.exec(
+        select(MoneyCheck)
+        .where(col(MoneyCheck.day).in_(shown))
+        .order_by(col(MoneyCheck.day).desc(), col(MoneyCheck.provider))
+    )
+    return checks.all(), shown[-1] if len(days) > DAYS_AT_ONCE else None
+
+
+@dataclass(frozen=True)
+class Problem:
+    """Something at a provider that a person has to find out about"""
+
+    provider: str
+    check: MoneyCheck | None  # the last one, when it found a difference
+    late: list[datetime]  # when what is under way for more than a day began
+
+
+async def problems(session: AsyncSession) -> list[Problem]:
+    """A difference is there until a later check adds up. What is late is read now"""
+    last = await session.exec(
+        select(MoneyCheck)
+        .distinct(col(MoneyCheck.provider))
+        .order_by(col(MoneyCheck.provider), col(MoneyCheck.day).desc())
+    )
+    wrong = {check.provider: check for check in last if check.held != check.recorded}
+    now = utc_now()
+    found = [
+        Problem(
+            provider,
+            wrong.get(provider),
+            _late(await _under_way(provider, session), now),
+        )
+        for provider in await _providers(session)
+    ]
+    return [problem for problem in found if problem.check or problem.late]

@@ -51,6 +51,10 @@ export const EVENTS: Record<string, string> = {
   papers_opened: "Opened a business's certificate",
   business_approved: "Approved a business",
   business_refused: "Refused a business's papers",
+  holiday_added: "Added a holiday",
+  holiday_renamed: "Renamed a holiday",
+  holiday_removed: "Removed a holiday",
+  holidays_confirmed: "Confirmed the holidays of a year",
 };
 
 export type LogFilters = {
@@ -172,9 +176,63 @@ export type ShopPapers = Papers & {
   } | null;
 };
 
+/** What the check of one day found, for one provider, without what was under way */
+export type MoneyCheck = {
+  id: string;
+  day: string;
+  provider: string;
+  simulated: boolean;
+  checked_at: string;
+  held: number;
+  recorded: number;
+  difference: number;
+};
+
+export type MoneyChecks = { checks: MoneyCheck[]; next: string | null };
+
+export type MoneyProblem = Pick<MoneyCheck, "provider" | "simulated"> & {
+  /** The last one, when it found a difference */
+  check: MoneyCheck | null;
+  /** How many payments, refunds and payouts are under way for more than a day */
+  late: number;
+  late_since: string | null;
+};
+
+export const MONEY_CHECKS_PATH = "/staff/money-checks";
+
+export const providerName = ({
+  provider,
+  simulated,
+}: Pick<MoneyCheck, "provider" | "simulated">) =>
+  simulated ? "The simulator" : provider;
+
+export type Holiday = { day: string; name: string; can_change: boolean };
+
+export type YearOfHolidays = {
+  year: number;
+  /** That can be opened */
+  years: number[];
+  days: Holiday[];
+  /** Null while they are only what we expect */
+  confirmed_at: string | null;
+  confirmed_by: string | null;
+  /** Between which days one can be added */
+  first_change: string;
+  last_change: string;
+};
+
+/** In the API, and the address of the page too */
+export const HOLIDAYS_PATH = "/staff/holidays";
+
+export const holidaysOf = (year: string | number) =>
+  `${HOLIDAYS_PATH}?year=${year}`;
+
 export type ToDo = {
   businesses: BusinessToCheck[];
   payouts: PayoutToCheck[];
+  money: MoneyProblem[];
+  /** The year whose holidays someone has to confirm */
+  holidays: number | null;
   waiting: Change[];
   mine: Change[];
 };
@@ -196,6 +254,8 @@ export const canPause = (role: Me["staff_role"]) =>
 export const canChangeLimits = canPause;
 export const canAskFee = (role: Me["staff_role"]) =>
   role === "finance" || role === "admin";
+export const canSeeMoney = canAskFee;
+export const isAdmin = (role: Me["staff_role"]) => role === "admin";
 
 export type StaffShop = ShopName &
   ShopState & {

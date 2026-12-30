@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
 
 import { getMe, signedInGet } from "@/lib/session";
-import { PEOPLE_PATH, type Person } from "@/lib/staff";
+import { isAdmin, PEOPLE_PATH, type Person } from "@/lib/staff";
 
-import { AdminPage } from "../admin-page";
+import { RolePage } from "../role-page";
 import { People } from "./people";
 
 export const metadata: Metadata = { title: "Our staff" };
 
 export default function PeoplePage() {
   return (
-    <AdminPage title="Our staff">
+    <RolePage allows={isAdmin} title="Our staff">
       <Everyone />
-    </AdminPage>
+    </RolePage>
   );
 }
 

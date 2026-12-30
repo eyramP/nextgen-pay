@@ -25,8 +25,8 @@ If the phone can't open it:
 
 Each day from 6:00 am, Ghana time, we ask the providers how much money they hold and compare it with
 our ledger. Payments, refunds and payouts still under way are left out. A difference is logged as an
-error every day until it is solved, and `make ledger` shows it at any time. Nothing is corrected by
-itself and payouts go on, so a person has to find out what happened.
+error every day until it is solved, and is under **To do** for finance and admins. `make ledger` shows it
+at any time. Nothing is corrected by itself and payouts go on, so a person has to find out what happened.
 
 ## Putting it online
 

@@ -169,3 +169,14 @@ class Holiday(SQLModel, table=True):
 
     day: date = Field(primary_key=True)
     name: str = Field(max_length=100)
+
+
+class HolidayYear(SQLModel, table=True):
+    """Someone compared the holidays of this year with what the government announced.
+    Other years are only what we expect"""
+
+    year: int = Field(primary_key=True, sa_column_kwargs={"autoincrement": False})
+    confirmed_at: datetime = Field(
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
+    )
+    confirmed_by: uuid.UUID = Field(foreign_key="user.id")

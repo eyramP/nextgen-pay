@@ -123,6 +123,26 @@ Under **Fee and limits** on a shop's page:
   once. When either one goes up, a colleague has to approve it.
 - The owner gets an email with the old and new values, without the reason.
 
+## Holidays
+
+Finance and admins keep the days without payouts under **Money**, then **Holidays**. One person is enough.
+
+- Only days from tomorrow on can be added, renamed or removed, so a payout morning never changes while it
+  runs. Shops see their new payout day at once.
+- A year is **expected** until someone has compared it with the government's list and confirms it. From
+  November the next year is under **To do** until then. A confirmed year can still change.
+
+## The money check
+
+Under **Money** finance and admins also see what the daily check found for each provider. Under **To do**
+they find:
+
+- **A difference**, until a later daily check adds up.
+- **Money under way for more than a day**, until we know how it ended.
+
+Neither stops payouts, and nothing is corrected by itself. See [the daily money
+check](running.md#the-daily-money-check).
+
 ## What needs a colleague
 
 Letting a shop continue, another fee and higher limits take two people. One asks, with a reason. Another

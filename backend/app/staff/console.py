@@ -10,8 +10,10 @@ from backend.app.auth.deps import CurrentSession, DbSession
 from backend.app.auth.models import StaffRole, User
 from backend.app.auth.schema import Message
 from backend.app.merchants.service import get_by_code
-from backend.app.staff import changes, log, papers, people, sessions
+from backend.app.payouts.holidays import to_confirm
+from backend.app.staff import changes, log, money, papers, people, sessions
 from backend.app.staff.deps import require_staff
+from backend.app.staff.holidays import KEEPERS
 from backend.app.staff.models import Event
 from backend.app.staff.payouts import list_to_check
 from backend.app.staff.schema import Code, LogPage, Person, Reason, TimeLeft, ToDo
@@ -41,9 +43,13 @@ async def stay_signed_in(signed_in: CurrentSession, session: DbSession) -> TimeL
 @router.get("/to-do")
 async def get_to_do(user: Annotated[User, all_staff], session: DbSession) -> ToDo:
     waiting, mine = await changes.for_person(user, session)
+    has_money = user.staff_role in money.READERS
+    has_holidays = user.staff_role in KEEPERS
     return ToDo(
         businesses=await papers.list_to_check(user, session),
         payouts=await list_to_check(user, session),
+        money=await money.problems(session) if has_money else [],
+        holidays=await to_confirm(session) if has_holidays else None,
         waiting=waiting,
         mine=mine,
     )

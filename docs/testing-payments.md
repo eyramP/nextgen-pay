@@ -73,7 +73,8 @@ two of them have to. To try it:
    with a new code from the authenticator app, or refuse it with a reason.
 
 `make holidays` lists the days without payouts. The dates for 2027 are what to expect, not the
-government's own list. Correct them when it announces them:
+government's own list. Finance and admins correct and confirm them in the [staff console](staff.md#holidays).
+The command does the same from the server, only for days from tomorrow on, and is in the log as such:
 
 ```bash
 make holidays args="add 2027-03-11 Shaqq Day"

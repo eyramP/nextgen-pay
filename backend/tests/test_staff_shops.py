@@ -465,4 +465,8 @@ async def test_staff_cannot_act_as_the_shop(kojo, efua, ama, shop, db):
         ("post", "changes/{change_id}/approve"),
         ("post", "changes/{change_id}/refuse"),
         ("post", "changes/{change_id}/take-back"),
+        ("post", "holidays"),
+        ("post", "holidays/{day}/rename"),
+        ("post", "holidays/{day}/remove"),
+        ("post", "holidays/years/{year}/confirm"),
     }
