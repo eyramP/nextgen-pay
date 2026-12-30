@@ -1,14 +1,15 @@
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
 from backend.app.auth.models import AccountStatus, StaffRole
 from backend.app.core.phone import HiddenPhone
-from backend.app.merchants.models import MerchantKind, MerchantRole
+from backend.app.merchants.models import MerchantKind, MerchantRole, Paused
 from backend.app.payments.schema import RefundView
 from backend.app.payouts.schema import PayoutAccountView
+from backend.app.staff.models import ChangeKind, ChangeStatus
 
 
 class Code(BaseModel):
@@ -100,7 +101,62 @@ class TeamMember(BaseModel):
     status: AccountStatus
 
 
-class ShopPage(ShopName):
+Lines = StringConstraints(
+    strip_whitespace=True,
+    pattern=r"^[^\x00-\x09\x0b-\x1f\x7f]*$",  # new lines are fine
+)
+
+
+class Reason(BaseModel):
+    reason: Annotated[str, Lines, Field(min_length=3, max_length=500)]
+
+
+class NewPause(Reason):
+    level: Literal["payouts", "all"]
+    # Then the shop never hears the reason
+    about_fraud: bool
+
+
+class StaffPause(BaseModel):
+    level: Paused
+    reason: str | None
+    about_fraud: bool
+    at: datetime | None
+
+
+class ChangeView(BaseModel):
+    """What one of us asked for"""
+
+    id: uuid.UUID
+    kind: ChangeKind
+    shop: ShopName
+    old: dict
+    new: dict
+    reason: str
+    by: str
+    at: datetime
+    ends_at: datetime
+    status: ChangeStatus
+    answered_by: str | None
+    # Why it was refused
+    answer: str | None
+    closed_at: datetime | None
+
+
+class ToDo(BaseModel):
+    # For this person to answer, oldest first
+    waiting: list[ChangeView]
+    # What they asked for themselves, newest first
+    mine: list[ChangeView]
+
+
+class ShopState(BaseModel):
+    pause: StaffPause | None
+    # To let it continue
+    request: ChangeView | None
+
+
+class ShopPage(ShopName, ShopState):
     kind: MerchantKind
     created_at: datetime
     fee_bps: int
@@ -127,15 +183,7 @@ class ShopRefunds(BaseModel):
 
 
 class NewNote(BaseModel):
-    text: Annotated[
-        str,
-        StringConstraints(
-            strip_whitespace=True,
-            min_length=1,
-            max_length=1000,
-            pattern=r"^[^\x00-\x09\x0b-\x1f\x7f]*$",  # new lines are fine
-        ),
-    ]
+    text: Annotated[str, Lines, Field(min_length=1, max_length=1000)]
 
 
 class Note(BaseModel):

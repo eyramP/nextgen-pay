@@ -9,6 +9,7 @@ import type { PaymentPage } from "@/lib/payments";
 import type { PayoutAccount, PayoutPage } from "@/lib/payouts";
 import { getStaff, signedInFind, signedInGet } from "@/lib/session";
 import {
+  canPause,
   staffShopPath,
   type LogPage,
   type Notes,
@@ -18,6 +19,7 @@ import {
 import { dateAndTime } from "@/lib/time";
 
 import { Activity, Payments, Payouts, Refunds } from "./lists";
+import { Pausing } from "./pausing";
 import { ShopNotes } from "./shop-notes";
 
 // Of every list. The rest comes when someone asks for it
@@ -58,7 +60,7 @@ const describe = (account: PayoutAccount) =>
     .join(" ");
 
 async function Shop({ params }: Pick<Props, "params">) {
-  await getStaff();
+  const { staff_role } = await getStaff();
   const { id } = await params;
   const path = staffShopPath(id);
   // First, so that this visit is one line in the log
@@ -102,6 +104,14 @@ async function Shop({ params }: Pick<Props, "params">) {
         </h1>
         <DetailRows rows={details} className="mx-0 mb-0 lg:grid-cols-4" />
       </div>
+      {/* The key: every visit is a new line, so what this page keeps starts again */}
+      <Pausing
+        key={`pause ${activity.lines[0]?.id}`}
+        name={shop.business_name}
+        path={path}
+        first={{ pause: shop.pause, request: shop.request }}
+        canChange={canPause(staff_role)}
+      />
       <section aria-labelledby="team" className="flex flex-col gap-3">
         <h2 id="team" className="text-xl font-bold">
           Team

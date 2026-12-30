@@ -43,9 +43,10 @@ AUDIENCE = {
     Kind.PAYOUT_PROBLEM: Permission.MANAGE_PAYOUTS,
     Kind.REFUND_FAILED: Permission.REFUND,
     Kind.ACCOUNT_CHANGED: Permission.MANAGE_PAYOUTS,
+    Kind.SHOP_PAUSED: Permission.MANAGE_PAYOUTS,
 }
-# It can mean that someone else is in their account
-ALWAYS_ON = {Kind.ACCOUNT_CHANGED}
+# Someone else can be in their account, or they can't work until they act
+ALWAYS_ON = {Kind.ACCOUNT_CHANGED, Kind.SHOP_PAUSED}
 
 
 class Event(str, Enum):
@@ -55,6 +56,8 @@ class Event(str, Enum):
     PAYOUT_WAITING = "payout_waiting"
     ACCOUNT_CHANGED = "account_changed"
     REFUND_FAILED = "refund_failed"
+    SHOP_PAUSED = "shop_paused"
+    SHOP_CONTINUES = "shop_continues"
     # For the customer
     YOU_PAID = "you_paid"
     NOT_PAID = "not_paid"
@@ -101,6 +104,15 @@ NEWS = {
         "The money is back in your balance.",
         "/dashboard/payments",
     ),
+    Event.SHOP_PAUSED: News(
+        Kind.SHOP_PAUSED, "Your shop is paused", "Open Home to read more.", "/dashboard"
+    ),
+    Event.SHOP_CONTINUES: News(
+        Kind.SHOP_PAUSED,
+        "Your shop can continue",
+        "It is no longer paused.",
+        "/dashboard",
+    ),
     Event.YOU_PAID: News(None, "You paid {amount}", "", "/receipt/{to}"),
     Event.NOT_PAID: News(
         None,
@@ -116,6 +128,7 @@ PROBLEMS = [
     Event.PAYOUT_WAITING,
     Event.REFUND_FAILED,
     Event.ACCOUNT_CHANGED,
+    Event.SHOP_PAUSED,
 ]
 CUSTOMER_EVENTS = [event for event, news in NEWS.items() if news.kind is None]
 SIMULATED = "Simulated. No real money moved."

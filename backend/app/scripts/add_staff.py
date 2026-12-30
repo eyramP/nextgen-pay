@@ -22,6 +22,7 @@ from backend.app.core.db import async_session, engine
 from backend.app.core.logging import get_logger
 from backend.app.core.model_registry import load_models
 from backend.app.merchants.models import MerchantMember
+from backend.app.staff.changes import end_those_of
 
 logger = get_logger()
 
@@ -59,6 +60,7 @@ async def add_staff(
                 # They may have signed in without an authenticator app
                 await end_all_sessions(user.id, session)
             user.staff_role = role
+            await end_those_of(user, session)
             await session.commit()
             result = f"{email} is now {role.value}"
         logger.info(f"Staff role set for user {user.id}: {role.value}")

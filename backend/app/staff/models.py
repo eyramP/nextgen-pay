@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import BigInteger, Identity
+from sqlalchemy import BigInteger, Identity, Index, text
 from sqlalchemy.dialects import postgresql as pg
 from sqlmodel import Column, Field, SQLModel
 
@@ -33,6 +33,9 @@ class BackupCode(SQLModel, table=True):
     )
 
 
+LONGEST_DETAIL = 600
+
+
 class Event(str, Enum):
     PASSWORD_FAILED = "password_failed"  # noqa: S105
     CODE_FAILED = "code_failed"
@@ -43,6 +46,11 @@ class Event(str, Enum):
     SHOP_SEARCHED = "shop_searched"
     SHOP_OPENED = "shop_opened"
     NOTE_ADDED = "note_added"
+    SHOP_PAUSED = "shop_paused"
+    CHANGE_ASKED = "change_asked"
+    CHANGE_APPROVED = "change_approved"
+    CHANGE_REFUSED = "change_refused"
+    CHANGE_TAKEN_BACK = "change_taken_back"
 
 
 class Activity(SQLModel, table=True):
@@ -66,8 +74,8 @@ class Activity(SQLModel, table=True):
     merchant_id: uuid.UUID | None = Field(
         default=None, foreign_key="merchant.id", index=True
     )
-    # What was searched for, without private parts
-    detail: str | None = Field(default=None, max_length=200)
+    # What was searched for, or the reason, without private parts
+    detail: str | None = Field(default=None, max_length=LONGEST_DETAIL)
     created_at: datetime = Field(
         default_factory=utc_now,
         sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False, index=True),
@@ -89,3 +97,52 @@ class ShopNote(SQLModel, table=True):
         default_factory=utc_now,
         sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),
     )
+
+
+class ChangeKind(str, Enum):
+    CONTINUE = "continue"  # a shop that is paused
+
+
+class ChangeStatus(str, Enum):
+    WAITING = "waiting"
+    APPROVED = "approved"
+    REFUSED = "refused"
+    TAKEN_BACK = "taken_back"
+    # Too old, or what it would change or who asked has changed
+    ENDED = "ended"
+
+
+class StaffChange(SQLModel, table=True):
+    """Something one of our staff asked for, that a colleague has to approve"""
+
+    __table_args__ = (
+        Index(
+            "one_open_change_of_a_kind",
+            "merchant_id",
+            "kind",
+            unique=True,
+            postgresql_where=text("outcome is null"),
+        ),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    # A ChangeKind
+    kind: str = Field(max_length=20)
+    merchant_id: uuid.UUID = Field(foreign_key="merchant.id")
+    # What it replaces, and by what. It can't be approved once the old value is another
+    old: dict = Field(sa_column=Column(pg.JSONB, nullable=False))
+    new: dict = Field(sa_column=Column(pg.JSONB, nullable=False))
+    reason: str = Field(max_length=500)
+    asked_by: uuid.UUID = Field(foreign_key="user.id", index=True)
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),
+    )
+    # A ChangeStatus once it is closed. Whether an open one still counts, see changes.py
+    outcome: str | None = Field(default=None, max_length=20)
+    closed_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
+    answered_by: uuid.UUID | None = Field(default=None, foreign_key="user.id")
+    # Why it was refused
+    answer: str | None = Field(default=None, max_length=500)

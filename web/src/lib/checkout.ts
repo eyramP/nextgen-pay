@@ -1,7 +1,11 @@
 import { ApiError } from "./api";
 import { cedis, pesewas } from "./money";
 
-export type Shop = { code: string; business_name: string };
+export type Shop = {
+  code: string;
+  business_name: string;
+  takes_payments: boolean;
+};
 
 export type Receipt = {
   id: string;

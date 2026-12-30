@@ -12,7 +12,7 @@ from backend.app.auth.schema import Message
 from backend.app.core.config import settings
 from backend.app.core.errors import api_error
 from backend.app.core.rate_limit import limit_follows, visitor_id
-from backend.app.merchants.models import Merchant
+from backend.app.merchants.models import Merchant, Paused
 from backend.app.merchants.service import get_by_code, get_merchant
 from backend.app.notifications import service as notifications
 from backend.app.notifications.schema import Installation
@@ -58,7 +58,11 @@ FoundShop = Annotated[Merchant, Depends(find_shop)]
 
 
 def _shop(merchant: Merchant) -> Shop:
-    return Shop(code=merchant.code, business_name=merchant.business_name)
+    return Shop(
+        code=merchant.code,
+        business_name=merchant.business_name,
+        takes_payments=merchant.paused != Paused.ALL,
+    )
 
 
 async def _receipt(payment: Payment, session: AsyncSession) -> Receipt:

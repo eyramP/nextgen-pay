@@ -12,6 +12,7 @@ import type { PublicRequest } from "@/lib/requests";
 import { useInBrowser } from "@/lib/use-in-browser";
 import { usePolling } from "@/lib/use-polling";
 
+import { NoPayments } from "../../pay/[code]/no-payments";
 import { PayForm } from "../../pay/[code]/pay-form";
 
 const CHECK_EVERY_MS = 4000;
@@ -47,14 +48,20 @@ export function LiveRequest({ first }: { first: PublicRequest }) {
   );
 
   const ended = status !== "waiting" && ENDED[status];
+  // Waits for it to continue, so the form comes back by itself
+  const paused = !ended && !shop.takes_payments;
   const mine = inBrowser && ended && lastAttempt(request.code)?.receipt;
 
   return (
     <>
       <div role="status">
-        <PageTitle title={ended ? ended.title : `Pay ${shop.business_name}`}>
-          {ended && ended.text}
-        </PageTitle>
+        {paused ? (
+          <NoPayments shop={shop} />
+        ) : (
+          <PageTitle title={ended ? ended.title : `Pay ${shop.business_name}`}>
+            {ended && ended.text}
+          </PageTitle>
+        )}
       </div>
       <div className="rounded-lg bg-card p-5 text-card-foreground">
         <p className="text-4xl font-extrabold tracking-tight wrap-anywhere">
@@ -63,7 +70,7 @@ export function LiveRequest({ first }: { first: PublicRequest }) {
         {ended && <p className="wrap-anywhere">{shop.business_name}</p>}
         {note && <p className="wrap-anywhere">{note}</p>}
       </div>
-      {!ended && <PayForm shop={shop} request={request} />}
+      {!ended && !paused && <PayForm shop={shop} request={request} />}
       {mine && (
         <Link
           href={`/receipt/${mine}`}

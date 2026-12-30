@@ -13,7 +13,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from backend.app.auth.models import utc_now
 from backend.app.core.errors import api_error
 from backend.app.merchants.service import lock_merchant, random_code
-from backend.app.payments.limits import check_amount
+from backend.app.payments.limits import check_amount, check_not_paused
 from backend.app.payments.models import (
     AmountRequest,
     Payment,
@@ -77,6 +77,7 @@ async def create(
     session: AsyncSession,
 ) -> tuple[AmountRequest, RequestStatus]:
     merchant = await lock_merchant(merchant_id, session)
+    check_not_paused(merchant)
     check_amount(merchant, amount)
     now = utc_now()
     request = AmountRequest(

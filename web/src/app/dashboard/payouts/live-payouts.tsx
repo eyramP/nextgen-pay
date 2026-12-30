@@ -1,10 +1,12 @@
 "use client";
 
+import { cn } from "cn";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiError, getSignedIn, postSignedIn } from "@/lib/api";
 import { cedis } from "@/lib/money";
 import type { Hold, NextPayout, PayoutPage } from "@/lib/payouts";
@@ -12,6 +14,7 @@ import type { Shop } from "@/lib/refunds";
 import { weekdayAndDate } from "@/lib/time";
 import { usePolling } from "@/lib/use-polling";
 
+import { Message } from "../message";
 import { PayoutProblems } from "../payout-messages";
 import { PayoutRow } from "./payout-row";
 
@@ -123,6 +126,19 @@ export function LivePayouts({
 
   return (
     <>
+      {upcoming.paused && (
+        <Message
+          title="Your payouts are paused"
+          text="The money stays in your balance until the shop can continue. What was already on its way still arrives."
+        >
+          <Link
+            href="/dashboard"
+            className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4")}
+          >
+            Read more on Home
+          </Link>
+        </Message>
+      )}
       <PayoutProblems payout={upcoming} isOwner={useAgainPath !== null}>
         {useAgainPath && (
           <div>
@@ -186,7 +202,7 @@ export function LivePayouts({
 }
 
 function Upcoming({
-  payout: { day, amount, smallest, account },
+  payout: { day, amount, smallest, account, paused },
   heading,
 }: {
   payout: NextPayout;
@@ -196,7 +212,7 @@ function Upcoming({
   return (
     <div className="rounded-lg bg-card p-5 text-card-foreground">
       <h3 ref={heading} tabIndex={-1} className="font-medium outline-none">
-        {account === "ready" && enough
+        {account === "ready" && enough && !paused
           ? "Next payout"
           : "Waiting to be paid out"}
       </h3>
@@ -204,15 +220,17 @@ function Upcoming({
         {cedis(amount)}
       </p>
       <p>
-        {account === "none"
-          ? "It goes out on the first working day after a payout account is added."
-          : account === "stopped"
-            ? "It goes out in the first payout after the account works again or is changed."
-            : enough
-              ? `${weekdayAndDate(day)} at 7:00 am, with anything else you're paid before midnight the day before.`
-              : amount === 0
-                ? "Nothing yet. What customers pay you today goes out on the next working day."
-                : `Payouts start at ${cedis(smallest)}. Less than that waits and is added to the next one.`}
+        {paused
+          ? "It goes out with the first payout after the shop can continue."
+          : account === "none"
+            ? "It goes out on the first working day after a payout account is added."
+            : account === "stopped"
+              ? "It goes out in the first payout after the account works again or is changed."
+              : enough
+                ? `${weekdayAndDate(day)} at 7:00 am, with anything else you're paid before midnight the day before.`
+                : amount === 0
+                  ? "Nothing yet. What customers pay you today goes out on the next working day."
+                  : `Payouts start at ${cedis(smallest)}. Less than that waits and is added to the next one.`}
       </p>
     </div>
   );

@@ -15,8 +15,9 @@ from backend.app.auth.models import StaffRole, User, utc_now
 from backend.app.auth.service import full_names
 from backend.app.core.errors import api_error
 from backend.app.ledger.service import merchant_balance
+from backend.app.merchants import pausing
 from backend.app.merchants import service as merchants
-from backend.app.merchants.models import Merchant, MerchantRole
+from backend.app.merchants.models import Merchant, MerchantRole, Paused
 from backend.app.payments import refunds
 from backend.app.payments.schema import PaymentPage, PaymentView
 from backend.app.payments.service import list_payments, shops_by_reference
@@ -24,8 +25,8 @@ from backend.app.payments.simulator import SIMULATOR
 from backend.app.payouts import payday
 from backend.app.payouts.schema import PayoutAccountView, PayoutPage, PayoutView
 from backend.app.payouts.service import get_accounts
-from backend.app.staff import log
-from backend.app.staff.activity import record
+from backend.app.staff import changes, log
+from backend.app.staff.activity import record, without_private_parts
 from backend.app.staff.deps import require_staff
 from backend.app.staff.models import Activity, Event, ShopNote
 from backend.app.staff.schema import (
@@ -33,17 +34,24 @@ from backend.app.staff.schema import (
     FoundShops,
     LogPage,
     NewNote,
+    NewPause,
     Note,
     Notes,
+    Reason,
     Search,
     ShopPage,
     ShopRefund,
     ShopRefunds,
+    ShopState,
+    StaffPause,
     TeamMember,
 )
 
 router = APIRouter(prefix="/staff/shops", tags=["staff"])
 
+CanPause = Annotated[
+    User, Depends(require_staff(StaffRole.COMPLIANCE, StaffRole.ADMIN))
+]
 AnyStaff = Annotated[User, Depends(require_staff(*StaffRole))]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Line = Annotated[int | None, Query(ge=1, lt=2**63)]
@@ -53,17 +61,13 @@ SEARCH_SIZE = 25
 VISIT = timedelta(hours=1)
 
 
-def without_private_parts(text: str) -> str:
-    """What the log may keep of a search. No whole email, phone or account number"""
+def _searched(text: str) -> str:
+    """For the log"""
     if "@" in text:
-        return f"{text.split('@')[0][:2]}••• (an email)"
+        return f"{text.split('@')[0][:2]}••• (an email)"  # also when it has spaces
     if re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", text.lower()):
         return text  # a payment's reference
-    return re.sub(
-        r"\+?\d(?:[\W_]{0,3}\d){6,}",
-        lambda number: "••• " + re.sub(r"\D", "", number[0])[-4:],
-        text,
-    )
+    return without_private_parts(text, shortest=7)
 
 
 @router.post("/search")
@@ -72,7 +76,7 @@ async def search(data: Search, user: AnyStaff, session: DbSession) -> FoundShops
         user.id,
         Event.SHOP_SEARCHED,
         session,
-        detail=without_private_parts(data.text),
+        detail=_searched(data.text),
     )
     await session.commit()
     found, next = await merchants.search(
@@ -155,7 +159,56 @@ async def open_shop(
         ],
         account=PayoutAccountView.of(account) if account else None,
         change=PayoutAccountView.of(change) if change else None,
+        **(await _state(shop, session)).model_dump(),
     )
+
+
+async def _state(shop: Merchant, session: AsyncSession) -> ShopState:
+    pause = (
+        StaffPause(
+            level=shop.paused,
+            reason=shop.pause_reason,
+            about_fraud=shop.pause_about_fraud,
+            at=shop.paused_at,
+        )
+        if shop.paused != Paused.NOTHING
+        else None
+    )
+    return ShopState(
+        pause=pause,
+        request=await changes.waiting_for_shop(shop, session) if pause else None,
+    )
+
+
+@router.post("/{merchant_id}/pause")
+async def pause_shop(
+    merchant_id: uuid.UUID, data: NewPause, user: CanPause, session: DbSession
+) -> ShopState:
+    await _find(merchant_id, session)
+    shop = await merchants.lock_merchant(merchant_id, session)
+    level = Paused(data.level)
+    pausing.pause(shop, level, data.reason, data.about_fraud)
+    what = "Payouts" if level == Paused.PAYOUTS else "Payouts and new payments"
+    fraud = ", about fraud" if data.about_fraud else ""
+    record(
+        user.id,
+        Event.SHOP_PAUSED,
+        session,
+        merchant_id=shop.id,
+        detail=without_private_parts(f"{what}{fraud}. {data.reason}"),
+    )
+    await pausing.save_and_tell_owner(shop, session)
+    return await _state(shop, session)
+
+
+@router.post("/{merchant_id}/continue", status_code=status.HTTP_201_CREATED)
+async def ask_to_continue(
+    merchant_id: uuid.UUID, data: Reason, user: CanPause, session: DbSession
+) -> ShopState:
+    """A colleague has to approve it"""
+    await _find(merchant_id, session)
+    shop = await changes.ask_to_continue(user, merchant_id, data.reason, session)
+    return await _state(shop, session)
 
 
 @router.get("/{merchant_id}/payments")

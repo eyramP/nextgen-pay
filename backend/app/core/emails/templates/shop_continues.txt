@@ -1,0 +1,12 @@
+{% extends "base.txt" %}
+
+{% block header %} Your shop can continue {% endblock %}
+
+{% block content %}
+Hello,
+
+{{ business_name }} is no longer paused. It can take payments, and the money in your balance goes out with the next payout.
+
+Open your shop: {{ home_url }}
+
+{% endblock %}

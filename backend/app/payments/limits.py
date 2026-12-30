@@ -3,8 +3,9 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.auth.models import utc_now
+from backend.app.core.errors import api_error
 from backend.app.core.money import cedis
-from backend.app.merchants.models import Merchant
+from backend.app.merchants.models import Merchant, Paused
 from backend.app.payments.models import Payment, PaymentStatus
 
 
@@ -15,6 +16,16 @@ class OverLimit(Exception):
         super().__init__(message)
         self.message = message
         self.action = action
+
+
+def check_not_paused(merchant: Merchant, by_customer: bool = False) -> None:
+    """Needs the merchant locked"""
+    if merchant.paused == Paused.ALL:
+        raise api_error(
+            409,
+            "This shop can't take payments right now",
+            "Please ask the shop" if by_customer else "The owner can read more on Home",
+        )
 
 
 def check_amount(merchant: Merchant, amount: int) -> None:

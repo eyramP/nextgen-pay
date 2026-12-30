@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %} Your shop is paused {% endblock %}
+
+{% block header %} Your shop is paused {% endblock %}
+
+{% block content %}
+<p>Hello,</p>
+
+<p>{% if payments_too %}We paused the payouts of {{ business_name }}, and it can't take new payments for now.{% else %}We paused the payouts of {{ business_name }}. Customers can still pay you.{% endif %}</p>
+
+{% if reason %}<p>Why: {{ reason }}</p>{% endif %}
+
+<p>Your money stays in your balance until the shop can continue. You can still sign in, see everything and make refunds.</p>
+
+<p>Do you have a question, or do you disagree? Write to {{ support_email }}.</p>
+
+<p><a href="{{ home_url }}">Open your shop</a></p>
+
+{% endblock %}

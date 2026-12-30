@@ -55,6 +55,7 @@ async def home(who, shop, period="today", **params) -> dict:
 async def test_a_new_shop(ama, shop):
     today = utc_now().date()
     assert await home(ama, shop) == {
+        "pause": None,
         "period": "today",
         "day": None,
         "today": str(today),

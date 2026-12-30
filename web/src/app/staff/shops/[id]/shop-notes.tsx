@@ -1,9 +1,9 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { AuthForm } from "@/components/auth-form";
-import { Label } from "@/components/ui/label";
+import { TextArea } from "@/components/text-area";
 import { ApiError, postSignedIn } from "@/lib/api";
 import type { Note, Notes } from "@/lib/staff";
 import { dateAndTime } from "@/lib/time";
@@ -14,7 +14,6 @@ import { PagedList } from "./paged-list";
 const LONGEST = 1000;
 
 export function ShopNotes({ path, first }: { path: string; first: Notes }) {
-  const id = useId();
   const field = useRef<HTMLTextAreaElement>(null);
   const [added, setAdded] = useState<Note[]>([]);
   const [saved, setSaved] = useState(false);
@@ -38,23 +37,13 @@ export function ShopNotes({ path, first }: { path: string; first: Notes }) {
             }
           }}
         >
-          <div className="flex flex-col gap-2">
-            <Label htmlFor={id}>New note for colleagues</Label>
-            <textarea
-              ref={field}
-              id={id}
-              name="text"
-              rows={3}
-              required
-              maxLength={LONGEST}
-              aria-describedby={`${id}-hint`}
-              className="w-full rounded-lg border border-input bg-background px-2.5 py-2 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-            />
-            <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-              The shop never sees it. A note can&apos;t be changed or removed,
-              so leave out phone numbers, account numbers and codes.
-            </p>
-          </div>
+          <TextArea
+            label="New note for colleagues"
+            hint="The shop never sees it. A note can't be changed or removed, so leave out phone numbers, account numbers and codes."
+            ref={field}
+            name="text"
+            maxLength={LONGEST}
+          />
         </AuthForm>
       </div>
       <p role="status" className="font-medium empty:hidden">

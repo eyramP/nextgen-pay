@@ -7,18 +7,20 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from backend.app.auth.deps import CurrentSession, DbSession
-from backend.app.auth.models import StaffRole
+from backend.app.auth.models import StaffRole, User
 from backend.app.auth.schema import Message
 from backend.app.merchants.service import get_by_code
-from backend.app.staff import log, people, sessions
+from backend.app.staff import changes, log, people, sessions
 from backend.app.staff.deps import require_staff
 from backend.app.staff.models import Event
-from backend.app.staff.schema import Code, LogPage, Person, TimeLeft
+from backend.app.staff.schema import Code, LogPage, Person, Reason, TimeLeft, ToDo
 
 router = APIRouter(prefix="/staff", tags=["staff"])
 
 all_staff = Depends(require_staff(*StaffRole))
 only_admins = Depends(require_staff(StaffRole.ADMIN))
+# Which kind of request they may answer is checked with the request
+can_answer = Depends(require_staff(StaffRole.COMPLIANCE, StaffRole.ADMIN))
 
 
 @router.get("/session", dependencies=[all_staff])
@@ -31,6 +33,35 @@ async def get_time_left(signed_in: CurrentSession, session: DbSession) -> TimeLe
 async def stay_signed_in(signed_in: CurrentSession, session: DbSession) -> TimeLeft:
     """The page sends this when the person does something"""
     return await sessions.stay_signed_in(signed_in[1], session)
+
+
+@router.get("/to-do")
+async def get_to_do(user: Annotated[User, all_staff], session: DbSession) -> ToDo:
+    return await changes.to_do(user, session)
+
+
+@router.post("/changes/{change_id}/approve", dependencies=[can_answer])
+async def approve_change(
+    change_id: uuid.UUID, data: Code, signed_in: CurrentSession, session: DbSession
+) -> Message:
+    await changes.approve(*signed_in, change_id, data.code, session)
+    return Message(message="Approved")
+
+
+@router.post("/changes/{change_id}/refuse", dependencies=[can_answer])
+async def refuse_change(
+    change_id: uuid.UUID, data: Reason, signed_in: CurrentSession, session: DbSession
+) -> Message:
+    await changes.refuse(*signed_in, change_id, data.reason, session)
+    return Message(message="Refused")
+
+
+@router.post("/changes/{change_id}/take-back")
+async def take_back_change(
+    change_id: uuid.UUID, user: Annotated[User, can_answer], session: DbSession
+) -> Message:
+    await changes.take_back(user, change_id, session)
+    return Message(message="Taken back")
 
 
 @router.get("/people", dependencies=[only_admins])

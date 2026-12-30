@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { getStaff } from "@/lib/session";
+import { getStaff, signedInGet } from "@/lib/session";
+import { TO_DO_PATH, type ToDo } from "@/lib/staff";
+
+import { MyRequests, Waiting } from "./requests";
 
 export const metadata: Metadata = { title: "To do" };
 
@@ -10,20 +13,27 @@ export default function ToDoPage() {
     <div className="flex flex-col gap-4">
       <h1 className="text-3xl font-extrabold tracking-tight">To do</h1>
       <Suspense fallback={<p role="status">Loading…</p>}>
-        <ToDo />
+        <Requests />
       </Suspense>
     </div>
   );
 }
 
-async function ToDo() {
+async function Requests() {
   const { first_name, staff_role } = await getStaff();
+  const { waiting, mine } = await signedInGet<ToDo>(TO_DO_PATH);
   return (
-    <div className="flex flex-col gap-1">
-      <p>Nothing is waiting for you, {first_name}.</p>
-      <p className="text-sm text-muted-foreground">
-        You work here as {staff_role}.
-      </p>
+    <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          {!waiting.length && <p>Nothing is waiting for you, {first_name}.</p>}
+          <p className="text-sm text-muted-foreground">
+            You work here as {staff_role}.
+          </p>
+        </div>
+        <Waiting changes={waiting} />
+      </div>
+      {mine.length > 0 && <MyRequests changes={mine} />}
     </div>
   );
 }

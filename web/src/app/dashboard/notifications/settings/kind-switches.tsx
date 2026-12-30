@@ -53,7 +53,7 @@ export function KindSwitches({
                 <span className="font-medium">{KINDS[kind]}</span>
                 {always_on && (
                   <span className="block text-sm text-muted-foreground">
-                    Always on, for your safety. You get an email too.
+                    Always on. You get an email too.
                   </span>
                 )}
               </span>

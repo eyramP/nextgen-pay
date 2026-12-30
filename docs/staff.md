@@ -72,6 +72,28 @@ what colleagues did before.
 - Every search and every opened shop is saved in the log first. An email, phone or account number that
   was searched for is partly hidden there.
 
+## Pausing a shop
+
+Compliance and admins can pause a shop on its page, at once and alone. They choose:
+
+- **Only payouts**, or **payouts and new payments**. What was already started goes on. The money stays in
+  the shop's balance, and the owner can still sign in and make refunds.
+- **Whether it is about fraud.** If not, the owner reads the reason in an email and on Home. If it is,
+  nobody in the shop sees the reason. They only hear that the shop is paused, and where to write.
+
+With new payments paused, customers read on the shop's link that it can't take payments right now.
+
+## What needs a colleague
+
+Letting a shop continue takes two people. One asks, with a reason. Another one who may do it too finds
+it under **To do**, and approves it with a new code from their app or refuses it with a reason.
+
+- Nobody can answer their own request, but they can take it back.
+- A request ends after 7 days, when the person who asked loses the role, or when the pause has changed
+  since.
+- Asking, approving, refusing and taking back are in the log, with the reason. Emails, phone and account
+  numbers in a reason are partly hidden there.
+
 ## Who did what
 
 Admins read the log under **Activity**, by person, by what happened, by shop and by date. The database

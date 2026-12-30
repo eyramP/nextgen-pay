@@ -128,6 +128,30 @@ def send_payout_problem_email(
     )
 
 
+def send_shop_paused_email(
+    email: str, business_name: str, *, payments_too: bool, reason: str | None
+) -> None:
+    queue_email(
+        "shop_paused",
+        "Your shop is paused",
+        email,
+        business_name=business_name,
+        payments_too=payments_too,
+        reason=reason,
+        home_url=f"{settings.WEB_BASE_URL}/dashboard",
+    )
+
+
+def send_shop_continues_email(email: str, business_name: str) -> None:
+    queue_email(
+        "shop_continues",
+        "Your shop can continue",
+        email,
+        business_name=business_name,
+        home_url=f"{settings.WEB_BASE_URL}/dashboard",
+    )
+
+
 def send_authenticator_reset_email(email: str, admin: str | None) -> None:
     queue_email(
         "authenticator_reset",

@@ -4,11 +4,13 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { AuthForm, Field } from "@/components/auth-form";
+import { AuthForm } from "@/components/auth-form";
 import { Dialog } from "@/components/dialog";
 import { Button } from "@/components/ui/button";
 import { postSignedIn } from "@/lib/api";
 import type { Person } from "@/lib/staff";
+
+import { NewCodeField } from "../new-code";
 
 export function People({ people, me }: { people: Person[]; me: string }) {
   const router = useRouter();
@@ -91,15 +93,7 @@ export function People({ people, me }: { people: Person[]; me: string }) {
               router.refresh();
             }}
           >
-            <Field
-              label="Code from your own app"
-              name="code"
-              hint="A new one. Backup codes don't work here."
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={20}
-              autoFocus
-            />
+            <NewCodeField />
           </AuthForm>
           <Button
             variant="ghost"

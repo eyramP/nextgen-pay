@@ -5,7 +5,7 @@ import uuid
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from backend.app.auth.models import StaffRole, User, UserSession
+from backend.app.auth.models import StaffRole, User
 from backend.app.auth.service import end_all_sessions
 from backend.app.core.emails import messages
 from backend.app.core.errors import api_error
@@ -47,21 +47,10 @@ async def reset_colleague(
         raise api_error(
             409, "You can't reset your own authenticator", "Ask another admin"
         )
-    # Both, always in the same order, so two admins can't wait for each other
-    result = await session.exec(
-        select(User)
-        .where(col(User.id).in_([admin.id, colleague_id]))
-        .order_by(col(User.id))
-        .with_for_update()
-        .execution_options(populate_existing=True)
+    people = await service.lock_people(
+        admin, session_id, colleague_id, {StaffRole.ADMIN}, session
     )
-    colleague = {user.id: user for user in result}.get(colleague_id)
-    # A colleague may have signed this admin out, or changed their role, meanwhile
-    ended = await session.exec(
-        select(UserSession.revoked_at).where(UserSession.id == session_id)
-    )
-    if ended.one() or admin.staff_role != StaffRole.ADMIN:
-        raise api_error(401, "You are signed out", "Please sign in again")
+    colleague = people.get(colleague_id)
     if colleague is None or colleague.staff_role is None:
         raise api_error(404, "Not found")
     if not await service.has_authenticator(colleague.id, session):

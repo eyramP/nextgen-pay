@@ -168,6 +168,7 @@ HEARS = {
         "payout_sent",
         "payout_problem",
         "account_changed",
+        "shop_paused",
         "refund_failed",
     },
     MerchantRole.ADMIN: {"payment_received", "payout_sent", "refund_failed"},
@@ -256,7 +257,10 @@ async def test_a_changed_account_is_always_told(ama, shop, queue):
     r = await choose(ama, shop, "account_changed", False)
     assert r.status_code == 409
     kinds = (await ama.get(f"{shop}/notifications")).json()["kinds"]
-    assert [k["kind"] for k in kinds if k["always_on"]] == ["account_changed"]
+    assert [k["kind"] for k in kinds if k["always_on"]] == [
+        "account_changed",
+        "shop_paused",
+    ]
     assert (await choices(ama, shop))["account_changed"] is True
 
 

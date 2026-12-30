@@ -12,10 +12,10 @@ import uuid
 from cryptography.fernet import InvalidToken
 from cryptography.hazmat.primitives.hashes import SHA1
 from cryptography.hazmat.primitives.twofactor.totp import TOTP
-from sqlmodel import col, delete, update
+from sqlmodel import col, delete, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from backend.app.auth.models import User, utc_now
+from backend.app.auth.models import StaffRole, User, UserSession, utc_now
 from backend.app.auth.service import start_session
 from backend.app.auth.utils import hash_otp
 from backend.app.core.config import settings
@@ -118,6 +118,31 @@ async def _refuse(user: User, session: AsyncSession, status: int = 401) -> None:
     raise api_error(
         status, "That code isn't right", "Wait for the next one and try again"
     )
+
+
+async def lock_people(
+    me: User,
+    session_id: uuid.UUID,
+    colleague_id: uuid.UUID,
+    roles: set[StaffRole],
+    session: AsyncSession,
+) -> dict[uuid.UUID, User]:
+    """Both, always in the same order, so two of us can't wait for each other"""
+    result = await session.exec(
+        select(User)
+        .where(col(User.id).in_([me.id, colleague_id]))
+        .order_by(col(User.id))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    people = {user.id: user for user in result}
+    # A colleague may have signed this person out, or changed their role, meanwhile
+    ended = await session.exec(
+        select(UserSession.revoked_at).where(UserSession.id == session_id)
+    )
+    if ended.one() or me.staff_role not in roles:
+        raise api_error(401, "You are signed out", "Please sign in again")
+    return people
 
 
 async def use_code(user: User, code: str, session: AsyncSession) -> None:

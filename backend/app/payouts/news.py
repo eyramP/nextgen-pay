@@ -6,6 +6,7 @@ from backend.app.core.db import async_session
 from backend.app.core.emails import messages
 from backend.app.core.logging import get_logger
 from backend.app.core.money import cedis
+from backend.app.merchants.models import Paused
 from backend.app.merchants.service import get_merchant, owner_emails
 from backend.app.payouts.institutions import account_name
 from backend.app.payouts.models import (
@@ -63,7 +64,14 @@ async def email_owner(
             if failed
             else WAITING
         )
-        if next_account:
+        # The owner still has to solve that, also while it is paused
+        stopped = payout.failure_reason == PayoutFailure.ACCOUNT and not next_account
+        if failed and not stopped and merchant.paused != Paused.NOTHING:
+            what_next = (
+                "The money is back in your balance. It stays there while your payouts "
+                "are paused."
+            )
+        elif next_account:
             name = account_name(next_account.institution, next_account.number)
             what_next = (
                 f"The money is back in your balance. The next payout goes to {name}."

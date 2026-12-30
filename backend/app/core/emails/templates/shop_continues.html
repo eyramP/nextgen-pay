@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %} Your shop can continue {% endblock %}
+
+{% block header %} Your shop can continue {% endblock %}
+
+{% block content %}
+<p>Hello,</p>
+
+<p>{{ business_name }} is no longer paused. It can take payments, and the money in your balance goes out with the next payout.</p>
+
+<p><a href="{{ home_url }}">Open your shop</a></p>
+
+{% endblock %}

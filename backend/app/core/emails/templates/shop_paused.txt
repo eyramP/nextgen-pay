@@ -1,0 +1,18 @@
+{% extends "base.txt" %}
+
+{% block header %} Your shop is paused {% endblock %}
+
+{% block content %}
+Hello,
+
+{% if payments_too %}We paused the payouts of {{ business_name }}, and it can't take new payments for now.{% else %}We paused the payouts of {{ business_name }}. Customers can still pay you.{% endif %}
+{% if reason %}
+Why: {{ reason }}
+{% endif %}
+Your money stays in your balance until the shop can continue. You can still sign in, see everything and make refunds.
+
+Do you have a question, or do you disagree? Write to {{ support_email }}.
+
+Open your shop: {{ home_url }}
+
+{% endblock %}

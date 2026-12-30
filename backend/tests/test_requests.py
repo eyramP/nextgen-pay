@@ -66,6 +66,7 @@ async def test_from_asking_to_paid(ama, shop, request_, db):
         "shop": {
             "code": (await db.exec(select(Merchant.code))).one(),
             "business_name": "Ama's Shop",
+            "takes_payments": True,
         },
         "amount": 45_00,
         "note": "2 jars of shea butter",

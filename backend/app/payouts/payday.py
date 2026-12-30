@@ -15,7 +15,8 @@ from backend.app.core.db import async_session
 from backend.app.core.errors import api_error
 from backend.app.core.logging import get_logger
 from backend.app.ledger import service as ledger
-from backend.app.merchants.service import lock_merchant
+from backend.app.merchants.models import Paused
+from backend.app.merchants.service import get_merchant, lock_merchant
 from backend.app.notifications.service import Event, notify, record_news
 from backend.app.payments import service as payments
 from backend.app.payments.periods import day_range
@@ -152,7 +153,9 @@ async def _start(
 ) -> tuple[Payout, PayoutAccount] | None:
     """Take what is ready out of the balance, if it is enough, and save the payout"""
     async with async_session() as session:
-        await lock_merchant(merchant_id, session)
+        shop = await lock_merchant(merchant_id, session)
+        if shop.paused != Paused.NOTHING:
+            return None  # its money stays in the balance for a later payout
         account, _ = await get_accounts(merchant_id, session, at=due)
         if account is None or account.stopped_at:
             return None
@@ -431,6 +434,7 @@ async def next_payout(merchant_id: uuid.UUID, session: AsyncSession) -> NextPayo
             Payout.merchant_id == merchant_id, Payout.status == PayoutStatus.WAITING
         )
     )
+    shop = await get_merchant(merchant_id, session)
     state = "stopped" if account and account.stopped_at else "ready"
     return NextPayout(
         day=day,
@@ -438,6 +442,7 @@ async def next_payout(merchant_id: uuid.UUID, session: AsyncSession) -> NextPayo
         amount=max(int(balance) - int(for_later), 0),
         smallest=settings.SMALLEST_PAYOUT,
         account=state if account else "none",
+        paused=shop.paused != Paused.NOTHING,
         failed=FailedPayout(amount=latest.amount, reason=latest.failure_reason)
         if latest and latest.failure_reason
         else None,

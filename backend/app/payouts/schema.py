@@ -132,6 +132,8 @@ class NextPayout(BaseModel):
     smallest: int
     # Stopped: it could not receive a payout, and the owner has to confirm it again
     account: Literal["none", "ready", "stopped"]
+    # By our staff. Nothing goes out until the shop continues
+    paused: bool
     # The latest payout, if it failed. Its money is in the amount again
     failed: FailedPayout | None
     hold: Hold

@@ -114,7 +114,17 @@ export function withLatest(
 /** What Home shows: a period, or one day like 2026-12-29 */
 export type View = string;
 
+/** By our staff. What was already started goes on */
+export type ShopPause = {
+  level: "payouts" | "all";
+  /** Only for the owner, and not always */
+  reason: string | null;
+  at: string;
+  support_email: string;
+};
+
 export type Home = {
+  pause: ShopPause | null;
   period: Period | null;
   day: string | null;
   total: number;

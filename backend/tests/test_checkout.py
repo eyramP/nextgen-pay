@@ -55,7 +55,11 @@ async def test_every_shop_has_its_own_code(ama, outbox, db):
 
 async def test_strangers_learn_only_the_shops_name(code):
     r = await client().get(f"{V1}/shops/{code}")
-    assert r.json() == {"code": code, "business_name": "Ama's Shop"}
+    assert r.json() == {
+        "code": code,
+        "business_name": "Ama's Shop",
+        "takes_payments": True,
+    }
 
 
 @pytest.mark.parametrize("wrong", ["zzzzzzzz", "ABCDEFGH", "a" * 50, "%00", "a'b"])
@@ -103,7 +107,7 @@ async def test_the_receipt_keeps_the_shops_business_private(code):
         "card_last4",
     }
     assert body["customer_phone"] == "024 ••• 3456"
-    assert set(body["shop"]) == {"code", "business_name"}
+    assert set(body["shop"]) == {"code", "business_name", "takes_payments"}
 
 
 async def test_declining(code, db):

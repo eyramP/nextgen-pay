@@ -18,7 +18,8 @@ export type Kind =
   | "payout_sent"
   | "payout_problem"
   | "refund_failed"
-  | "account_changed";
+  | "account_changed"
+  | "shop_paused";
 
 export type KindChoice = { kind: Kind; on: boolean; always_on: boolean };
 
@@ -28,6 +29,7 @@ export const KINDS: Record<Kind, string> = {
   payout_problem: "Payout failed or waiting for a check",
   refund_failed: "Refund failed",
   account_changed: "Payout account changed",
+  shop_paused: "Shop paused, or can continue",
 };
 
 export const choicesPath = (merchantId: string) =>

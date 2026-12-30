@@ -39,6 +39,11 @@ export const EVENTS: Record<string, string> = {
   shop_searched: "Searched for a shop",
   shop_opened: "Opened a shop",
   note_added: "Added a note",
+  shop_paused: "Paused a shop",
+  change_asked: "Asked a colleague to approve",
+  change_approved: "Approved a request",
+  change_refused: "Refused a request",
+  change_taken_back: "Took back a request",
 };
 
 export type LogFilters = {
@@ -75,24 +80,70 @@ export type FoundShop = ShopName & {
 
 export type FoundShops = { shops: FoundShop[]; next: string | null };
 
-export type StaffShop = ShopName & {
-  kind: "individual" | "business";
-  created_at: string;
-  /** 195 is 1.95% */
-  fee_bps: number;
-  payment_limit: number;
-  daily_limit: number;
-  balance: number;
-  team: {
-    name: string;
-    email: string;
-    role: Me["merchants"][number]["role"];
-    status: "pending" | "active" | "locked";
-  }[];
-  account: PayoutAccount | null;
-  /** The one that takes over later */
-  change: PayoutAccount | null;
+export type Pause = {
+  level: "payouts" | "all";
+  reason: string;
+  /** Then the shop never hears the reason */
+  about_fraud: boolean;
+  at: string;
 };
+
+export const PAUSED: Record<Pause["level"], string> = {
+  payouts: "Payouts are paused",
+  all: "Payouts and new payments are paused",
+};
+
+/** What one of us asked for, that a colleague approves */
+export type Change = {
+  id: string;
+  kind: "continue";
+  shop: ShopName;
+  /** What it replaces */
+  old: Pause;
+  reason: string;
+  by: string;
+  at: string;
+  ends_at: string;
+  status: "waiting" | "approved" | "refused" | "taken_back" | "ended";
+  answered_by: string | null;
+  /** Why it was refused */
+  answer: string | null;
+  closed_at: string | null;
+};
+
+export type ToDo = { waiting: Change[]; mine: Change[] };
+
+export const TO_DO_PATH = "/staff/to-do";
+
+export type ShopState = {
+  pause: Pause | null;
+  /** To let it continue */
+  request: Change | null;
+};
+
+/** The same as in the API */
+export const canPause = (role: Me["staff_role"]) =>
+  role === "compliance" || role === "admin";
+
+export type StaffShop = ShopName &
+  ShopState & {
+    kind: "individual" | "business";
+    created_at: string;
+    /** 195 is 1.95% */
+    fee_bps: number;
+    payment_limit: number;
+    daily_limit: number;
+    balance: number;
+    team: {
+      name: string;
+      email: string;
+      role: Me["merchants"][number]["role"];
+      status: "pending" | "active" | "locked";
+    }[];
+    account: PayoutAccount | null;
+    /** The one that takes over later */
+    change: PayoutAccount | null;
+  };
 
 export type ShopRefund = Refund &
   Pick<Payment, "customer_phone" | "card_brand" | "card_last4"> & {

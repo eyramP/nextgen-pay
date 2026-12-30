@@ -67,6 +67,8 @@ export type NextPayout = {
   smallest: number;
   /** Stopped: it couldn't receive a payout, until the owner confirms it again */
   account: "none" | "ready" | "stopped";
+  /** By our staff. Nothing goes out until the shop can continue */
+  paused: boolean;
   /** The latest payout, if it failed */
   failed: { amount: number; reason: PayoutFailure } | null;
   hold: Hold;

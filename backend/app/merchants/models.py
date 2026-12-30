@@ -21,6 +21,14 @@ class MerchantKind(str, Enum):
     BUSINESS = "business"
 
 
+class Paused(str, Enum):
+    """What our staff stopped. What was already started goes on"""
+
+    NOTHING = "none"
+    PAYOUTS = "payouts"
+    ALL = "all"  # payouts and new payments
+
+
 class Merchant(SQLModel, table=True):
     """A business that accepts payments. Make one with service.new_merchant."""
 
@@ -41,6 +49,17 @@ class Merchant(SQLModel, table=True):
     # The most one payment can be, and the most taken in one day, in pesewas
     payment_limit: int = Field(sa_type=BigInteger)
     daily_limit: int = Field(sa_type=BigInteger)
+    paused: Paused = Field(
+        default=Paused.NOTHING, sa_column_kwargs={"server_default": "NOTHING"}
+    )
+    paused_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
+    pause_reason: str | None = Field(default=None, max_length=500)
+    # Then nobody in the shop's team may see the reason, or that it is about fraud
+    pause_about_fraud: bool = Field(
+        default=False, sa_column_kwargs={"server_default": "false"}
+    )
     created_at: datetime = Field(
         default_factory=utc_now,
         sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),

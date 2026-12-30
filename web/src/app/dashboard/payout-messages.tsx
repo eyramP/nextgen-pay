@@ -8,7 +8,7 @@ import { Message } from "./message";
 
 /** What went wrong with payouts, if anything, and what waits */
 export function PayoutProblems({
-  payout: { account, failed, waiting, day },
+  payout: { account, failed, waiting, day, paused },
   isOwner,
   children,
 }: {
@@ -35,7 +35,7 @@ export function PayoutProblems({
       {failed && account === "ready" && (
         <Message
           title={`Your payout of ${cedis(failed.amount)} failed`}
-          text={`${WHY_FAILED[failed.reason]} The money is back in your balance. We try again on ${weekdayAndDate(day)}.`}
+          text={`${WHY_FAILED[failed.reason]} The money is back in your balance. ${paused ? "It waits there while payouts are paused." : `We try again on ${weekdayAndDate(day)}.`}`}
         />
       )}
       {waiting > 0 && (

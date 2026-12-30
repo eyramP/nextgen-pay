@@ -151,6 +151,7 @@ async def test_every_search_is_in_the_log_without_private_parts(kojo, db):
         ("ama.mensah@example.com", "am••• (an email)"),
         ("ama@", "am••• (an email)"),
         ("a@example.com", "a••• (an email)"),
+        ("ama mensah @example.com", "am••• (an email)"),
         ("0244123456", "••• 3456"),
         ("+233 24 412 3456", "••• 3456"),
         ("Ama 024-412-3456 shop", "Ama ••• 3456 shop"),
@@ -163,7 +164,7 @@ async def test_every_search_is_in_the_log_without_private_parts(kojo, db):
     ]:
         await search(kojo, wanted)
         assert (await log(db))[-1] == ("shop_searched", None, logged)
-    assert len(await log(db)) == 10
+    assert len(await log(db)) == 11
 
 
 # Opening
@@ -453,4 +454,9 @@ async def test_staff_cannot_act_as_the_shop(kojo, efua, ama, shop, db):
         ("post", "people/{user_id}/authenticator/reset"),
         ("post", "shops/search"),
         ("post", "shops/{merchant_id}/notes"),
+        ("post", "shops/{merchant_id}/pause"),
+        ("post", "shops/{merchant_id}/continue"),
+        ("post", "changes/{change_id}/approve"),
+        ("post", "changes/{change_id}/refuse"),
+        ("post", "changes/{change_id}/take-back"),
     }

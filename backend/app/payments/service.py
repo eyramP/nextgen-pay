@@ -29,7 +29,7 @@ from backend.app.core.rate_limit import limit_checkouts, limit_prompts
 from backend.app.ledger import service as ledger
 from backend.app.merchants.service import lock_merchant
 from backend.app.notifications.service import Event, notify, record_news
-from backend.app.payments.limits import check_limits
+from backend.app.payments.limits import check_limits, check_not_paused
 from backend.app.payments.models import (
     FailureReason,
     Payment,
@@ -102,6 +102,7 @@ async def request_payment(
             )
         return existing
 
+    check_not_paused(merchant, by_customer=visitor is not None)
     if request_id:
         # First, so waiting for someone else to finish doesn't use up a try
         await check_open(request_id, session)

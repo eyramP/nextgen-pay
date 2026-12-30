@@ -12,6 +12,7 @@ from pydantic import (
 )
 
 from backend.app.core.phone import HiddenPhone, ghana_mobile
+from backend.app.merchants.schema import PauseView
 from backend.app.payments.models import (
     Channel,
     FailureReason,
@@ -81,6 +82,8 @@ class Shop(BaseModel):
 
     code: str
     business_name: str
+    # Why not is between the shop and us
+    takes_payments: bool
 
 
 class PublicAmountRequest(BaseModel):
@@ -217,6 +220,7 @@ class Home(BaseModel):
     # Refunds made in this period, whenever the payment was. Failed ones don't count
     refunded: int
     refund_count: int
+    pause: PauseView | None
     # Whatever the period, and only for those who can refund
     failed_refunds: list[FailedRefund]
     # The latest in this period, also those waiting or failed

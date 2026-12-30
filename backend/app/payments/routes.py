@@ -8,9 +8,11 @@ from backend.app.auth.deps import DbSession
 from backend.app.auth.service import full_names
 from backend.app.core.errors import api_error
 from backend.app.ledger.service import merchant_balance
+from backend.app.merchants import pausing
 from backend.app.merchants.deps import allows, require_permission
 from backend.app.merchants.models import MerchantMember
 from backend.app.merchants.permissions import Permission
+from backend.app.merchants.service import get_merchant
 from backend.app.payments import refunds, requests, service
 from backend.app.payments.limits import OverLimit
 from backend.app.payments.models import (
@@ -89,6 +91,9 @@ async def get_home(
                 day,
                 allows(member, Permission.REFUND),
                 session,
+            ),
+            "pause": pausing.shown_to(
+                member, await get_merchant(member.merchant_id, session)
             ),
         },
         from_attributes=True,
