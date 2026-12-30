@@ -16,7 +16,7 @@ from backend.app.core.errors import api_error
 from backend.app.core.logging import get_logger
 from backend.app.ledger import service as ledger
 from backend.app.merchants.service import lock_merchant
-from backend.app.notifications.service import Event, notify
+from backend.app.notifications.service import Event, notify, record_news
 from backend.app.payments import service as payments
 from backend.app.payments.periods import day_range
 from backend.app.payments.providers import NOT_SENT_AFTER, next_check
@@ -225,6 +225,8 @@ async def _start(
             },
             session,
         )
+        if payout.status == PayoutStatus.WAITING:
+            await _record(payout, Event.PAYOUT_WAITING, session)
         # Before the provider is asked, so no payout can exist without a record
         await session.commit()
         return payout, account
@@ -314,14 +316,27 @@ async def apply_result(payout_id: uuid.UUID, result: PayoutResult) -> None:
             session,
         )
         failed = payout.status == PayoutStatus.FAILED
+        event = Event.PAYOUT_FAILED if failed else Event.PAYOUT_SENT
+        await _record(payout, event, session)
         await session.commit()
         if failed:
             due = _payout_time(await _next_payday(session))
             account, _ = await get_accounts(payout.merchant_id, session, at=due)
             changed = account is not None and account.id != payout.account_id
-    _notify(payout, Event.PAYOUT_FAILED if failed else Event.PAYOUT_SENT)
+    _notify(payout, event)
     if failed:
         await email_owner(payout_id, account if changed else None)
+
+
+async def _record(payout: Payout, event: Event, session: AsyncSession) -> None:
+    await record_news(
+        event,
+        payout.merchant_id,
+        payout.id,
+        payout.amount,
+        session,
+        simulated=payout.provider == SIMULATOR,
+    )
 
 
 def _notify(payout: Payout, event: Event) -> None:

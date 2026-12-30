@@ -1,9 +1,9 @@
 """The list behind the bell: what happened in someone's shops, and what is new to them"""
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Row, and_, func, or_, true
+from sqlalchemy import ColumnElement, Row, and_, func, or_, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -15,7 +15,7 @@ from backend.app.core.money import cedis
 from backend.app.merchants.models import Merchant, MerchantMember, MerchantRole
 from backend.app.notifications.models import NewsItem, NewsSeen
 from backend.app.notifications.schema import NewsLine, NewsList
-from backend.app.notifications.service import NEWS, Event, kinds_for
+from backend.app.notifications.service import NEWS, PROBLEMS, Event, kinds_for
 
 LATEST = 10
 MOST_COUNTED = 100
@@ -25,63 +25,87 @@ SETTLES = timedelta(seconds=1)
 
 
 async def get_news(user_id: uuid.UUID, session: AsyncSession) -> NewsList:
-    """Who may see what is looked up each time, because roles and teams change"""
-    shops = MerchantMember.user_id == user_id
-    theirs = and_(
+    """The latest, with problems this person hasn't seen yet before the rest"""
+    latest = await _latest(user_id, session)
+    if not latest:
+        return NewsList(new=0, up_to=None, news=[])
+
+    saved = await session.get(NewsSeen, user_id)
+    seen = saved.up_to if saved else datetime.min.replace(tzinfo=UTC)
+    unseen = col(NewsItem.created_at) > seen
+    new = 0
+    first: list[Row] = []
+    if latest[0].created_at > seen:
+        counted = (
+            select(NewsItem.id)
+            .join(MerchantMember, _visible())
+            .where(MerchantMember.user_id == user_id, unseen)
+            .limit(MOST_COUNTED)
+        )
+        new = (
+            await session.exec(select(func.count()).select_from(counted.subquery()))
+        ).one()
+        # Also those that are older than the latest
+        first = await _latest(user_id, session, unseen, _is_one_of(PROBLEMS))
+    ids = {row.id for row in first}
+    rows = first + [row for row in latest if row.id not in ids]
+    return NewsList(
+        new=new,
+        up_to=latest[0].created_at,
+        news=[_line(row, seen) for row in rows[:LATEST]],
+    )
+
+
+def _is_one_of(events: list[Event]) -> ColumnElement[bool]:
+    return col(NewsItem.event).in_([event.value for event in events])
+
+
+def _visible() -> ColumnElement[bool]:
+    """To a member. Looked up each time, because roles and teams change"""
+    return and_(
         NewsItem.merchant_id == MerchantMember.merchant_id,
         col(NewsItem.created_at) >= col(MerchantMember.created_at),
         col(NewsItem.created_at) <= utc_now() - SETTLES,
         or_(
             *(
-                and_(
-                    MerchantMember.role == role,
-                    col(NewsItem.event).in_(_events_for(role)),
-                )
+                and_(MerchantMember.role == role, _is_one_of(_events_for(role)))
                 for role in MerchantRole
             )
         ),
     )
-    # The latest of each shop first, so a long history doesn't slow this down
+
+
+async def _latest(
+    user_id: uuid.UUID, session: AsyncSession, *only: ColumnElement[bool]
+) -> list[Row]:
+    shops = MerchantMember.user_id == user_id
+    # Of each shop first, so a long history doesn't slow this down
     latest = (
         select(NewsItem)
-        .where(theirs)
+        .where(_visible(), *only)
         .order_by(col(NewsItem.created_at).desc())
         .limit(LATEST)
         .correlate(MerchantMember)
         .lateral()
     )
     how_many_shops = select(func.count(col(MerchantMember.id))).where(shops)
-    rows = (
-        await session.exec(
-            select(
-                latest,
-                Merchant.business_name,
-                how_many_shops.correlate(None).scalar_subquery().label("shops"),
-            )
-            .select_from(MerchantMember)
-            .join(Merchant, col(Merchant.id) == col(MerchantMember.merchant_id))
-            .join(latest, true())
-            .where(shops)
-            .order_by(latest.c.created_at.desc())
-            .limit(LATEST)
+    rows = await session.exec(
+        select(
+            latest,
+            Merchant.business_name,
+            how_many_shops.correlate(None).scalar_subquery().label("shops"),
         )
-    ).all()
-    if not rows:
-        return NewsList(new=0, up_to=None, news=[])
-
-    seen = await session.get(NewsSeen, user_id)
-    new = select(NewsItem.id).join(MerchantMember, theirs).where(shops)
-    if seen:
-        new = new.where(col(NewsItem.created_at) > seen.up_to)
-    counted = select(func.count()).select_from(new.limit(MOST_COUNTED).subquery())
-    return NewsList(
-        new=(await session.exec(counted)).one(),
-        up_to=rows[0].created_at,
-        news=[_line(row, seen) for row in rows],
+        .select_from(MerchantMember)
+        .join(Merchant, col(Merchant.id) == col(MerchantMember.merchant_id))
+        .join(latest, true())
+        .where(shops)
+        .order_by(latest.c.created_at.desc())
+        .limit(LATEST)
     )
+    return list(rows.all())
 
 
-def _line(row: Row, seen: NewsSeen | None) -> NewsLine:
+def _line(row: Row, seen: datetime) -> NewsLine:
     news = NEWS[Event(row.event)]
     return NewsLine(
         id=row.id,
@@ -91,13 +115,13 @@ def _line(row: Row, seen: NewsSeen | None) -> NewsLine:
         simulated=row.simulated,
         shop=row.business_name if row.shops > 1 else None,
         created_at=row.created_at,
-        new=seen is None or row.created_at > seen.up_to,
+        new=row.created_at > seen,
     )
 
 
-def _events_for(role: MerchantRole) -> list[str]:
+def _events_for(role: MerchantRole) -> list[Event]:
     kinds = kinds_for(role)
-    return [event.value for event, news in NEWS.items() if news.kind in kinds]
+    return [event for event, news in NEWS.items() if news.kind in kinds]
 
 
 async def see(user_id: uuid.UUID, up_to: datetime, session: AsyncSession) -> None:

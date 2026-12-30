@@ -5,24 +5,49 @@ import uuid
 from datetime import timedelta
 
 import pytest
-from sqlmodel import select, update
+from sqlmodel import delete, select, update
 
 from backend.app.auth.models import User, utc_now
 from backend.app.core.config import settings
 from backend.app.core.db import async_session
+from backend.app.ledger import service as ledger
 from backend.app.merchants.models import Merchant, MerchantMember, MerchantRole
 from backend.app.merchants.service import new_merchant
 from backend.app.notifications import news as the_list
 from backend.app.notifications import service
 from backend.app.notifications.models import Kind, NewsItem
 from backend.app.notifications.tasks import forget_old_news_task, send_notification_task
+from backend.app.payments import refunds
 from backend.app.payments import service as payments
-from backend.app.payments.models import Payment, PaymentStatus
-from backend.app.payments.providers import ChargeResult, ChargeStatus
+from backend.app.payments.models import (
+    Payment,
+    PaymentStatus,
+    Refund,
+    RefundFailure,
+    RefundStatus,
+)
+from backend.app.payments.providers import (
+    ChargeResult,
+    ChargeStatus,
+    RefundResult,
+    RefundState,
+)
+from backend.app.payouts import payday
+from backend.app.payouts.models import Payout, PayoutFailure, PayoutStatus
+from backend.app.payouts.providers import PayoutResult, PayoutState
 from backend.tests.conftest import AUTH, activated, client, log_in
-from backend.tests.test_notifications import sale
+from backend.tests.test_change_account import OTHER
+from backend.tests.test_notifications import HEARS, sale
 from backend.tests.test_payments import later, pay
-from backend.tests.test_payout_account import set_role
+from backend.tests.test_payout_account import (
+    add,
+    confirm,
+    look_up,
+    send_code,
+    set_role,
+)
+from backend.tests.test_payouts import sell
+from backend.tests.test_refunds import refund
 
 API = "/api/v1/notifications"
 
@@ -187,6 +212,177 @@ async def test_the_latest_ten_newest_first(ama, shop, db):
 async def test_counting_stops_at_a_hundred(ama, shop, db):
     await recorded(db, 105, shop)
     assert (await news(ama))["new"] == 100
+
+
+# Payouts, refunds and the payout account
+
+PROBLEMS = [
+    service.Event.PAYOUT_FAILED,
+    service.Event.PAYOUT_WAITING,
+    service.Event.REFUND_FAILED,
+    service.Event.ACCOUNT_CHANGED,
+]
+
+
+async def told(who) -> list[tuple[str, str]]:
+    return [(item["title"], item["path"]) for item in (await news(who))["news"]]
+
+
+@pytest.fixture
+async def ready(ama, shop, outbox, db) -> str:
+    """A shop with an account and a sale. Its own notification is out of the way"""
+    await add(ama, shop, outbox)
+    id = await sell(ama, shop, db, when=utc_now())
+    await db.exec(delete(NewsItem))
+    await db.commit()
+    return id
+
+
+async def test_a_payout_that_arrives(ama, ready):
+    [payout] = await payday.pay_now()
+    assert await told(ama) == []  # only on its way
+    paid = PayoutResult(PayoutState.PAID, amount=payout.amount)
+    await asyncio.gather(*(payday.apply_result(payout.id, paid) for _ in range(5)))
+    assert await told(ama) == [("Payout of GHS 98.05 sent", "/dashboard/payouts")]
+
+
+async def test_a_payout_that_fails_and_then_waits(ama, ready, monkeypatch):
+    [payout] = await payday.pay_now()
+    failed = PayoutResult(PayoutState.FAILED, reason=PayoutFailure.PROVIDER)
+    for _ in range(2):
+        await payday.apply_result(payout.id, failed)
+    assert await told(ama) == [
+        ("Your payout of GHS 98.05 failed", "/dashboard/payouts")
+    ]
+    monkeypatch.setattr(settings, "CHECK_PAYOUTS_ABOVE", 50_00)
+    await payday.pay_now()
+    assert (await told(ama))[0] == (
+        "Your payout of GHS 98.05 waits for a check",
+        "/dashboard/payouts",
+    )
+
+
+async def test_a_refund_that_fails(ama, shop, ready):
+    made = (await refund(ama, shop, ready, 10_00)).json()["id"]
+    assert await told(ama) == []
+    failed = RefundResult(RefundState.FAILED, reason=RefundFailure.ACCOUNT)
+    for _ in range(2):
+        await refunds.apply_result(uuid.UUID(made), failed)
+    assert await told(ama) == [("A refund of GHS 10.00 failed", "/dashboard/payments")]
+
+
+async def test_a_refund_that_works_is_not_news(ama, shop, ready):
+    made = (await refund(ama, shop, ready, 10_00)).json()["id"]
+    done = RefundResult(RefundState.REFUNDED, amount=10_00)
+    await refunds.apply_result(uuid.UUID(made), done)
+    assert await told(ama) == []
+
+
+async def test_a_changed_account(ama, shop, outbox):
+    await add(ama, shop, outbox)
+    assert await told(ama) == []  # the first one changes nothing
+    changed = await add(ama, shop, outbox, OTHER)
+    assert await told(ama) == [
+        ("Your payout account was changed", "/dashboard/payouts")
+    ]
+    r = await confirm(ama, shop, changed["id"], "000000")  # the first reply was lost
+    assert r.status_code == 200
+    assert len(await told(ama)) == 1
+
+
+@pytest.mark.parametrize("what", ["waits", "ends", "refund", "account"])
+async def test_the_change_is_not_saved_without_its_news(
+    ama, shop, outbox, ready, db, monkeypatch, what
+):
+    async def fail(*_, **__):
+        raise RuntimeError("The database went away")
+
+    where = {
+        "waits": "backend.app.payouts.payday",
+        "ends": "backend.app.payouts.payday",
+        "refund": "backend.app.payments.refunds",
+        "account": "backend.app.payouts.service",
+    }[what]
+    monkeypatch.setattr(f"{where}.record_news", fail)
+    if what == "waits":
+        monkeypatch.setattr(settings, "CHECK_PAYOUTS_ABOVE", 50_00)
+        assert await payday.pay_now() == []
+        assert (await db.exec(select(Payout))).all() == []
+    elif what == "ends":
+        [payout] = await payday.pay_now()
+        with pytest.raises(RuntimeError):
+            await payday.apply_result(
+                payout.id, PayoutResult(PayoutState.PAID, amount=payout.amount)
+            )
+        [saved] = (await db.exec(select(Payout))).all()
+        assert saved.status == PayoutStatus.SENDING
+    elif what == "refund":
+        made = uuid.UUID((await refund(ama, shop, ready, 10_00)).json()["id"])
+        with pytest.raises(RuntimeError):
+            await refunds.apply_result(
+                made, RefundResult(RefundState.FAILED, reason=RefundFailure.ACCOUNT)
+            )
+        [saved] = (await db.exec(select(Refund))).all()
+        assert saved.status == RefundStatus.SENDING
+    else:
+        before = (await ama.get(f"{shop}/payout-account")).json()
+        id = (await look_up(ama, shop, OTHER)).json()["id"]
+        await send_code(ama, shop, id)
+        r = await confirm(ama, shop, id, outbox[-1].code)
+        assert r.status_code == 500
+        assert (await ama.get(f"{shop}/payout-account")).json() == before
+    assert sum((await ledger.totals(db)).values()) == 0
+
+
+@pytest.mark.parametrize("role", MerchantRole)
+async def test_each_role_sees_the_kinds_it_can_get_on_its_devices(ama, shop, db, role):
+    team = [e for e in service.Event if e not in service.CUSTOMER_EVENTS]
+    for event in team:
+        await recorded(db, 1, shop, event=event.value)
+    await set_role(db, role)
+    titles = {item["title"] for item in (await news(ama))["news"]}
+    assert titles == {
+        service.NEWS[event].title.format(amount="GHS 1.00")
+        for event in team
+        if service.NEWS[event].kind.value in HEARS[role]
+    }
+
+
+@pytest.mark.parametrize("event", PROBLEMS)
+async def test_a_problem_comes_first_until_it_was_seen(ama, shop, db, event):
+    """Also when it is older than the ten that fit"""
+    old = utc_now() - timedelta(hours=5)
+    await recorded(db, 1, shop, event=event.value, created_at=old)
+    await recorded(db, 12, shop)
+    problem = service.NEWS[event].title.format(amount="GHS 1.00")
+    found = await news(ama)
+    titles = [item["title"] for item in found["news"]]
+    assert found["new"] == 13
+    assert titles == [problem] + [f"GHS 1.{i:02} received" for i in range(11, 2, -1)]
+
+    # Everything up to the newest was seen, not up to the first line
+    assert found["up_to"] == found["news"][1]["created_at"]
+    after = await see(ama, found["up_to"])
+    assert after["new"] == 0
+    assert problem not in [item["title"] for item in after["news"]]
+    assert len(after["news"]) == 10
+
+
+async def test_a_seen_problem_is_in_its_place_in_time(ama, shop, db):
+    await recorded(db, 1, shop, event=service.Event.PAYOUT_FAILED.value)
+    await see(ama, (await news(ama))["up_to"])
+    await recorded(db, 1, shop, created_at=utc_now())
+    titles = [item["title"] for item in (await news(ama))["news"]]
+    assert titles == ["GHS 1.00 received", "Your payout of GHS 1.00 failed"]
+
+
+async def test_more_problems_than_fit(ama, shop, db):
+    await recorded(db, 12, shop, event=service.Event.PAYOUT_FAILED.value)
+    await recorded(db, 1, shop, created_at=utc_now())
+    found = await news(ama)
+    assert found["new"] == 13 and len(found["news"]) == 10
+    assert all("failed" in item["title"] for item in found["news"])
+    assert (await see(ama, found["up_to"]))["new"] == 0
 
 
 # What was seen

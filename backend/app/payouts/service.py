@@ -13,7 +13,7 @@ from backend.app.core.errors import api_error
 from backend.app.core.logging import get_logger
 from backend.app.core.rate_limit import limit_name_checks, limit_payout_codes
 from backend.app.merchants.service import get_merchant, lock_merchant, owner_emails
-from backend.app.notifications.service import Event, notify
+from backend.app.notifications.service import Event, notify, record_news
 from backend.app.payouts.institutions import (
     INSTITUTIONS,
     account_name,
@@ -241,6 +241,15 @@ async def confirm(
     draft.code_expires_at = None
     await session.flush()
     await _delete_drafts(merchant_id, session)
+    if in_use:
+        await record_news(
+            Event.ACCOUNT_CHANGED,
+            merchant_id,
+            draft.id,
+            0,
+            session,
+            simulated=draft.provider == SIMULATOR,
+        )
     await session.commit()
     if in_use:
         logger.info(f"Merchant {merchant_id} changes its account, asked by {user_id}")

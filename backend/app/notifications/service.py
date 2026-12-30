@@ -99,7 +99,7 @@ NEWS = {
         Kind.REFUND_FAILED,
         "A refund of {amount} failed",
         "The money is back in your balance.",
-        "/dashboard",
+        "/dashboard/payments",
     ),
     Event.YOU_PAID: News(None, "You paid {amount}", "", "/receipt/{to}"),
     Event.NOT_PAID: News(
@@ -110,6 +110,13 @@ NEWS = {
     ),
     Event.YOU_GOT_BACK: News(None, "You got {amount} back", "", "/receipt/{to}"),
 }
+# First in the list in the app until they were seen, so sales never hide them
+PROBLEMS = [
+    Event.PAYOUT_FAILED,
+    Event.PAYOUT_WAITING,
+    Event.REFUND_FAILED,
+    Event.ACCOUNT_CHANGED,
+]
 CUSTOMER_EVENTS = [event for event, news in NEWS.items() if news.kind is None]
 SIMULATED = "Simulated. No real money moved."
 

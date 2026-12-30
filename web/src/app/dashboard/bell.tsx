@@ -32,6 +32,19 @@ export function Bell({ first }: { first: News | null }) {
   const saving = useRef(false);
   const timesSeen = useRef(0);
 
+  /** Nothing moves while someone reads: what is new goes on top of what was there */
+  function show(latest: News) {
+    const reading = isOpen.current;
+    setNews((before) => {
+      if (!reading || !before) return latest;
+      const there = new Set(before.news.map(({ id }) => id));
+      const added = latest.news.filter(
+        ({ id, new: is }) => is && !there.has(id),
+      );
+      return { ...latest, news: [...added, ...before.news] };
+    });
+  }
+
   async function check() {
     if (saving.current) return;
     const seen = timesSeen.current;
@@ -39,7 +52,7 @@ export function Bell({ first }: { first: News | null }) {
       const latest = await getNews();
       // Seen while it was on its way, so this can still have the old number
       if (seen !== timesSeen.current) return;
-      setNews(latest);
+      show(latest);
       setFailed(false);
       if (isOpen.current) await see(latest);
     } catch {
@@ -53,11 +66,11 @@ export function Bell({ first }: { first: News | null }) {
     const shown = latest.news.filter((line) => line.new).map(({ id }) => id);
     setFresh((before) => new Set([...before, ...shown]));
     // At once, also when the list is closed before the reply
-    setNews({ ...latest, new: 0 });
+    show({ ...latest, new: 0 });
     saving.current = true;
     timesSeen.current++;
     try {
-      setNews(await seeNews(up_to));
+      show(await seeNews(up_to));
     } catch {
       // The next check brings the number back, or tries again while it is open
     } finally {
@@ -70,7 +83,10 @@ export function Bell({ first }: { first: News | null }) {
   function change(open: boolean) {
     isOpen.current = open;
     setOpen(open);
-    if (!open) return;
+    if (!open) {
+      void check(); // puts everything in its own place again
+      return;
+    }
     setFresh(NOTHING);
     if (news) void see(news);
     else void check();
@@ -108,7 +124,8 @@ export function Bell({ first }: { first: News | null }) {
             {failed && <Problem again={check} />}
             {news && !news.news.length && (
               <p className="px-4 pt-1 pb-5">
-                Nothing yet. Each payment you receive will show here.
+                Nothing yet. When something happens in your business, it shows
+                here.
               </p>
             )}
             {!!news?.news.length && (
@@ -117,7 +134,7 @@ export function Bell({ first }: { first: News | null }) {
                   <Line
                     key={line.id}
                     line={line}
-                    fresh={line.new || fresh.has(line.id)}
+                    fresh={fresh.has(line.id)}
                     close={() => change(false)}
                   />
                 ))}

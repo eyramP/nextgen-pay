@@ -22,7 +22,7 @@ from backend.app.core.money import cedis
 from backend.app.ledger import service as ledger
 from backend.app.merchants.service import lock_merchant
 from backend.app.notifications import service as notifications
-from backend.app.notifications.service import Event, notify
+from backend.app.notifications.service import Event, notify, record_news
 from backend.app.payments.models import (
     Payment,
     PaymentStatus,
@@ -262,6 +262,15 @@ async def apply_result(refund_id: uuid.UUID, result: RefundResult) -> None:
             {ledger.IN_TRANSIT: refund.amount, goes_to: -refund.amount},
             session,
         )
+        if refund.status == RefundStatus.FAILED:
+            await record_news(
+                Event.REFUND_FAILED,
+                merchant_id,
+                refund_id,
+                refund.amount,
+                session,
+                simulated=refund.provider == SIMULATOR,
+            )
         await session.commit()
     event, to = (
         (Event.REFUND_FAILED, merchant_id)

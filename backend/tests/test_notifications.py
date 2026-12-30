@@ -445,7 +445,7 @@ async def test_a_refund_that_fails(ama, shop, db, pushed, queue):
     await pushed.settle(queue)
     [(_, message)] = pushed
     assert message.title == "A refund of GHS 10.00 failed"
-    assert message.path == "/dashboard"
+    assert message.path == "/dashboard/payments"
 
 
 async def test_nothing_private_is_sent_or_logged(ama, shop, outbox, db, pushed, queue):
