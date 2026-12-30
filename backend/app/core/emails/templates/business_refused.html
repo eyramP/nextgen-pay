@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %} We couldn't approve your business {% endblock %}
+
+{% block header %} We couldn't approve your business {% endblock %}
+
+{% block content %}
+<p>Hello,</p>
+
+<p>We checked the papers of {{ business_name }}, and couldn't approve them.</p>
+
+<p>Why: {{ reason }}</p>
+
+<p>You can send them again. Until then nothing changes, and you can keep taking payments.</p>
+
+<p>Do you have a question, or do you disagree? Write to {{ support_email }}.</p>
+
+<p><a href="{{ papers_url }}">Send your papers again</a></p>
+
+{% endblock %}

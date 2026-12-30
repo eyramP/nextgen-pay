@@ -27,7 +27,7 @@ from backend.app.core.logging import get_logger
 from backend.app.core.money import percentage_fee
 from backend.app.core.rate_limit import limit_checkouts, limit_prompts
 from backend.app.ledger import service as ledger
-from backend.app.merchants.service import lock_merchant
+from backend.app.merchants.service import is_checked_business, lock_merchant
 from backend.app.notifications.service import Event, notify, record_news
 from backend.app.payments.limits import check_limits, check_not_paused
 from backend.app.payments.models import (
@@ -233,7 +233,10 @@ def _tell(payment: Payment) -> None:
 
 
 async def _hold_for_new_shop(payment: Payment, session: AsyncSession) -> None:
-    """In the days after its first paid payment, which can be this one"""
+    """In the days after its first paid payment, which can be this one. Not once we have
+    checked that it is a business"""
+    if await is_checked_business(payment.merchant_id, session):
+        return
     first_paid_at = (
         await session.exec(
             select(Payment.completed_at)

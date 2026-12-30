@@ -12,6 +12,8 @@ from backend.app.merchants.models import (
     MerchantKind,
     MerchantMember,
     MerchantRole,
+    Papers,
+    PapersStatus,
 )
 
 # Placeholders until the business agrees its real terms. Amounts are pesewas.
@@ -134,6 +136,16 @@ async def lock_merchant(merchant_id: uuid.UUID, session: AsyncSession) -> Mercha
         .execution_options(populate_existing=True)
     )
     return result.one()
+
+
+async def is_checked_business(merchant_id: uuid.UUID, session: AsyncSession) -> bool:
+    """Whether we approved its papers. A shop's kind can also be only what it told us"""
+    found = await session.exec(
+        select(Papers.id).where(
+            Papers.merchant_id == merchant_id, Papers.status == PapersStatus.APPROVED
+        )
+    )
+    return found.first() is not None
 
 
 async def list_memberships(user_id: uuid.UUID, session: AsyncSession) -> list[dict]:

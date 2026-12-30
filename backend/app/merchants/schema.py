@@ -31,6 +31,9 @@ class PapersView(BaseModel):
 
     status: PapersStatus
     sent_at: datetime
+    decided_at: datetime | None
+    # Only when they were refused
+    reason: str | None
 
 
 class BusinessView(BaseModel):

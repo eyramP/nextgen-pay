@@ -115,6 +115,12 @@ class Papers(SQLModel, table=True):
             unique=True,
             postgresql_where="status = 'WAITING'",
         ),
+        CheckConstraint(
+            "(status = 'WAITING') = (decided_at is null)", name="papers_decided_at"
+        ),
+        CheckConstraint(
+            "(status = 'REFUSED') = (reason is not null)", name="papers_reason"
+        ),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
@@ -129,6 +135,12 @@ class Papers(SQLModel, table=True):
         default_factory=utc_now,
         sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),
     )
+    # Who decided is in the log of our staff
+    decided_at: datetime | None = Field(
+        default=None, sa_column=Column(pg.TIMESTAMP(timezone=True))
+    )
+    # Why they were refused, which the owner reads
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class PapersFile(SQLModel, table=True):

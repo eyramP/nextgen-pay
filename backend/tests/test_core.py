@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -29,6 +32,20 @@ def test_migrations_match_the_models_and_can_be_undone(new_connections):
 def test_weak_keys_are_refused(key):
     with pytest.raises(ValidationError):
         Settings(SIGNING_KEY=key)
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["add_staff", "holidays", "pay_now", "reset_authenticator", "show_ledger"],
+)
+def test_commands_start_by_themselves(command):
+    """Here the whole app is loaded already, which hides imports that go in a circle"""
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", f"import backend.app.scripts.{command}"],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr[-500:]
 
 
 def test_task_contents_stay_out_of_events():

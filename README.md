@@ -37,7 +37,7 @@ The shop sees the money arrive live, and gets it in its own account the next wor
 - A request that is sent twice never moves money twice
 - A lost reply from a provider is never treated as a failure, but checked until there is an answer
 - What the providers hold is compared with the ledger every day
-- Part of a new shop's sales is held for a while, and large payouts wait for a check
+- Part of a new shop's sales is held for a while, until we have checked that it is a registered business, and large payouts wait for a check
 
 ## How it works
 

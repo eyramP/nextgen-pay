@@ -55,6 +55,8 @@ class Event(str, Enum):
     CHANGE_REFUSED = "change_refused"
     CHANGE_TAKEN_BACK = "change_taken_back"
     PAPERS_OPENED = "papers_opened"
+    BUSINESS_APPROVED = "business_approved"
+    BUSINESS_REFUSED = "business_refused"
 
 
 class Activity(SQLModel, table=True):

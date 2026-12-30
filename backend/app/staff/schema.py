@@ -232,7 +232,8 @@ class PapersDetails(BaseModel):
     # Empty when they were saved with another key
     registration_number: str | None
     tin: str | None
-    file_kind: FileKind
+    # Empty once the file was deleted
+    file_kind: FileKind | None
 
 
 class ShopPapers(PapersView):

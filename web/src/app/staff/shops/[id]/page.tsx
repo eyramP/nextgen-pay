@@ -20,7 +20,7 @@ import {
 } from "@/lib/staff";
 import { dateAndTime } from "@/lib/time";
 
-import { Activity, Payments, Payouts, Refunds } from "./lists";
+import { Activity, Payments, Payouts, Refunds, Section } from "./lists";
 import { Pausing } from "./pausing";
 import { ShopNotes } from "./shop-notes";
 import { ShopPapers } from "./shop-papers";
@@ -82,11 +82,13 @@ async function Shop({ params }: Pick<Props, "params">) {
   ]);
 
   const { account, change } = shop;
-  const isWaiting = shop.papers?.status === "waiting";
   const details: [string, string][] = [
     ["Balance", cedis(shop.balance)],
     ["Payouts go to", account ? describe(account) : "No account yet"],
-    ["Kind", `${KINDS[shop.kind]}, as they told us`],
+    [
+      "Kind",
+      `${KINDS[shop.kind]}, ${shop.papers?.status === "approved" ? "checked by us" : "as they told us"}`,
+    ],
     ["Shop code", shop.code],
     ["Joined", dateAndTime(shop.created_at)],
   ];
@@ -106,8 +108,10 @@ async function Shop({ params }: Pick<Props, "params">) {
         </h1>
         <DetailRows rows={details} className="mx-0 mb-0 lg:grid-cols-5" />
       </div>
-      {/* To do links here for these */}
-      {isWaiting && <ShopPapers papers={shop.papers} />}
+      {/* Near the top, because To do links here for these */}
+      {shop.papers && (
+        <ShopPapers name={shop.business_name} papers={shop.papers} />
+      )}
       {/* The key: every visit is a new line, so what this page keeps starts again */}
       <Pausing
         key={`pause ${activity.lines[0]?.id}`}
@@ -125,7 +129,11 @@ async function Shop({ params }: Pick<Props, "params">) {
         canAskFee={canAskFee(staff_role)}
         canChangeLimits={canChangeLimits(staff_role)}
       />
-      {!isWaiting && <ShopPapers papers={shop.papers} />}
+      {!shop.papers && (
+        <Section title="Business papers">
+          <p>None were sent.</p>
+        </Section>
+      )}
       <section aria-labelledby="team" className="flex flex-col gap-3">
         <h2 id="team" className="text-xl font-bold">
           Team

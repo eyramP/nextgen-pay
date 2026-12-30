@@ -27,7 +27,11 @@ export function SendPapers({
   const [justSent, setJustSent] = useState<Papers | null>(null);
   // The same key for the same papers, so sending them again after a lost reply counts once
   const tried = useRef({ what: "", key: "" });
-  const sent = papers ?? justSent;
+  const sent =
+    justSent &&
+    (!papers || new Date(papers.sent_at) < new Date(justSent.sent_at))
+      ? justSent
+      : papers;
 
   if (sent && sent.status !== "refused") {
     return <Sent papers={sent} isNew={justSent !== null} />;
@@ -58,6 +62,8 @@ export function SendPapers({
         TIMEOUT_MS,
       );
       setJustSent(business.papers);
+      // If these are refused, the same ones can be sent once more
+      tried.current = { what: "", key: "" };
     } catch (e) {
       // Sent from another tab, or no longer the owner
       if (e instanceof ApiError && [403, 404, 409].includes(e.status)) {
@@ -69,10 +75,22 @@ export function SendPapers({
 
   return (
     <>
-      <p>
-        Show us that your business is registered. Once we&apos;ve checked it,
-        you can take larger payments.
-      </p>
+      {sent ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-input p-5">
+          <h3 className="text-xl font-bold">
+            We couldn&apos;t approve your business
+          </h3>
+          <p className="whitespace-pre-line wrap-anywhere">
+            Why: {sent.reason}
+          </p>
+          <p>Please send everything again.</p>
+        </div>
+      ) : (
+        <p>
+          Show us that your business is registered. Once we&apos;ve checked it,
+          you can take larger payments.
+        </p>
+      )}
       <AuthForm submit="Send for checking" onSend={send}>
         <Field
           label="Registration number"
@@ -120,9 +138,11 @@ function Sent({ papers, isNew }: { papers: Papers; isNew: boolean }) {
           ? "Your business is approved"
           : "We are checking your papers"}
       </Title>
-      {papers.status === "waiting" && (
-        <p>You don&apos;t have to do anything. You can keep taking payments.</p>
-      )}
+      <p>
+        {papers.status === "approved"
+          ? "You can take larger payments now. We no longer hold back a part of new ones."
+          : "You don't have to do anything. You can keep taking payments."}
+      </p>
       <p className="text-sm text-muted-foreground">
         Sent on{" "}
         <time dateTime={papers.sent_at}>{dateAndTime(papers.sent_at)}</time>

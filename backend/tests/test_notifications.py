@@ -170,6 +170,7 @@ HEARS = {
         "account_changed",
         "shop_paused",
         "terms_changed",
+        "business_checked",
         "refund_failed",
     },
     MerchantRole.ADMIN: {"payment_received", "payout_sent", "refund_failed"},
@@ -262,6 +263,7 @@ async def test_a_changed_account_is_always_told(ama, shop, queue):
         "account_changed",
         "shop_paused",
         "terms_changed",
+        "business_checked",
     ]
     assert (await choices(ama, shop))["account_changed"] is True
 

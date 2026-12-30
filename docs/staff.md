@@ -89,7 +89,14 @@ An owner sends the registration number, TIN and certificate under **Business pap
 to. The certificate is a JPG, PNG or PDF of up to 5 MB. One set is checked at a time.
 
 - It is under **To do** for compliance and admins, who read the numbers and open the certificate on the
-  shop's page. Support and finance only see that the business is being checked.
+  shop's page. Support and finance only see how far the check is, and why papers were refused.
+- **Approving** takes a new code from the app, and one person is enough. The shop becomes a registered
+  business that can take GHS 10,000 at once and GHS 100,000 a day, or more if it already could. New
+  payments are no longer partly held. What was held before goes out on its own day.
+- **Refusing** takes a reason. The owner reads it in an email, on Home and under **Business papers**, and
+  can send everything again.
+- A decision can't be changed. The certificate of refused papers is deleted after 90 days
+  (`KEEP_REFUSED_FILES_DAYS`). The numbers, the decision and its reason stay.
 - Opening the certificate is saved in the log first. The browser is told not to keep it and to run
   nothing in it. Files aren't checked for viruses, so don't download them.
 - The numbers and the file are stored encrypted in our own database, and never in the log.

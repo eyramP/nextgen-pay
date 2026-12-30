@@ -246,9 +246,10 @@ function Held({
       <div>
         <h3 className="text-xl font-bold">{cedis(amount)} is held for now</h3>
         <p>
-          In a new shop&apos;s first {new_shop_days} days we hold {percent}% of
-          each payment for {days} days, in case a customer wants their money
-          back. It&apos;s still yours.
+          In a new shop&apos;s first {new_shop_days} days, or until we approve
+          it as a registered business, we hold {percent}% of each payment for{" "}
+          {days} days. That&apos;s in case a customer wants their money back.
+          It&apos;s still yours.
         </p>
       </div>
       <dl className="divide-y border-y">

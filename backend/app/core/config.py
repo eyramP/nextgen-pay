@@ -94,6 +94,8 @@ class Settings(BaseSettings):
 
     # Of a business's certificate. The web app says 5 MB too
     MAX_FILE_SIZE: int = 5 * 1024 * 1024
+    # And how long it is kept after we refused it
+    KEEP_REFUSED_FILES_DAYS: int = 90
 
     # Sign-in attempts allowed from one address, across all accounts
     AUTH_ATTEMPTS_PER_IP: int = 30

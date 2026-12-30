@@ -8,6 +8,9 @@ export type Business = {
 export type Papers = {
   status: "waiting" | "approved" | "refused";
   sent_at: string;
+  decided_at: string | null;
+  /** Why they were refused */
+  reason: string | null;
 };
 
 export const papersPath = (merchantId: string) =>

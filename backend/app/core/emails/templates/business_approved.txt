@@ -1,0 +1,14 @@
+{% extends "base.txt" %}
+
+{% block header %} Your business is approved {% endblock %}
+
+{% block content %}
+Hello,
+
+We checked the papers of {{ business_name }}. It can now take up to {{ payment_limit }} in one payment and {{ daily_limit }} in a day.
+
+We no longer hold back a part of new payments. What we already held goes out on the day we told you.
+
+Open your shop: {{ home_url }}
+
+{% endblock %}

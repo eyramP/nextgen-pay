@@ -49,6 +49,8 @@ export const EVENTS: Record<string, string> = {
   change_refused: "Refused a request",
   change_taken_back: "Took back a request",
   papers_opened: "Opened a business's certificate",
+  business_approved: "Approved a business",
+  business_refused: "Refused a business's papers",
 };
 
 export type LogFilters = {
@@ -165,7 +167,8 @@ export type ShopPapers = Papers & {
     /** Null when they were saved with another key */
     registration_number: string | null;
     tin: string | null;
-    file_kind: string;
+    /** Null once it was deleted */
+    file_kind: string | null;
   } | null;
 };
 

@@ -11,7 +11,9 @@ from fastapi import HTTPException
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from backend.app.auth.models import utc_now
 from backend.app.core.config import settings
+from backend.app.core.emails import messages
 from backend.app.core.encryption import decrypt, encrypt
 from backend.app.core.errors import api_error
 from backend.app.core.logging import get_logger
@@ -19,6 +21,7 @@ from backend.app.merchants.deps import allows
 from backend.app.merchants.models import (
     FileKind,
     Merchant,
+    MerchantKind,
     MerchantMember,
     Papers,
     PapersFile,
@@ -26,7 +29,10 @@ from backend.app.merchants.models import (
 )
 from backend.app.merchants.permissions import Permission
 from backend.app.merchants.schema import BusinessView, NewPapers, PapersView
-from backend.app.merchants.service import lock_merchant
+from backend.app.merchants.service import LIMITS, lock_merchant
+from backend.app.merchants.telling import save_and_tell_owner
+from backend.app.merchants.terms import Limits
+from backend.app.notifications.service import Event
 
 logger = get_logger()
 
@@ -137,11 +143,18 @@ async def latest(merchant_id: uuid.UUID, session: AsyncSession) -> Papers | None
 
 def view(shop: Merchant, papers: Papers | None) -> BusinessView:
     return BusinessView(
-        kind=shop.kind,
-        papers=PapersView(status=papers.status, sent_at=papers.created_at)
-        if papers
-        else None,
+        kind=shop.kind, papers=PapersView(**progress(papers)) if papers else None
     )
+
+
+def progress(papers: Papers) -> dict:
+    """What anyone who sees that a business is checked may know"""
+    return {
+        "status": papers.status,
+        "sent_at": papers.created_at,
+        "decided_at": papers.decided_at,
+        "reason": papers.reason,
+    }
 
 
 async def shown_to(
@@ -182,6 +195,14 @@ def read(papers: Papers, encrypted: str) -> bytes | None:
         return None
 
 
+async def has_file(papers: Papers, session: AsyncSession) -> bool:
+    """Without loading it"""
+    found = await session.exec(
+        select(PapersFile.papers_id).where(PapersFile.papers_id == papers.id)
+    )
+    return found.first() is not None
+
+
 async def read_file(papers: Papers, session: AsyncSession) -> bytes:
     file = await session.get(PapersFile, papers.id)
     if file is None:
@@ -194,3 +215,54 @@ async def read_file(papers: Papers, session: AsyncSession) -> bytes:
             "It was saved with another ENCRYPTION_KEY than the one in the settings",
         )
     return content
+
+
+def check_waits(papers: Papers) -> None:
+    """Needs the shop locked, so two decisions at once have one result"""
+    if papers.status != PapersStatus.WAITING:
+        raise api_error(
+            409, "These papers were already decided about", "Reload the page to see it"
+        )
+
+
+def _decide(papers: Papers, status: PapersStatus, reason: str | None = None) -> None:
+    check_waits(papers)
+    papers.status = status
+    papers.decided_at = utc_now()
+    papers.reason = reason
+
+
+def limits_when_approved(shop: Merchant) -> Limits:
+    """Those of a business. Higher ones it already had stay"""
+    now, standard = Limits.of(shop), Limits(**LIMITS[MerchantKind.BUSINESS])
+    return Limits(
+        max(now.payment_limit, standard.payment_limit),
+        max(now.daily_limit, standard.daily_limit),
+    )
+
+
+async def approve(shop: Merchant, papers: Papers, session: AsyncSession) -> None:
+    """Commits, and tells the owner. New payments are no longer partly held either"""
+    _decide(papers, PapersStatus.APPROVED)
+    limits = limits_when_approved(shop)
+    shop.kind = MerchantKind.BUSINESS
+    shop.payment_limit, shop.daily_limit = limits.payment_limit, limits.daily_limit
+
+    def email(address: str) -> None:
+        messages.send_business_approved_email(
+            address, shop.business_name, limits.payment_limit, limits.daily_limit
+        )
+
+    await save_and_tell_owner(shop, Event.BUSINESS_APPROVED, email, session)
+
+
+async def refuse(
+    shop: Merchant, papers: Papers, reason: str, session: AsyncSession
+) -> None:
+    """Commits, and tells the owner, who can send them again"""
+    _decide(papers, PapersStatus.REFUSED, reason)
+
+    def email(address: str) -> None:
+        messages.send_business_refused_email(address, shop.business_name, reason)
+
+    await save_and_tell_owner(shop, Event.BUSINESS_REFUSED, email, session)

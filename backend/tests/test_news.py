@@ -222,6 +222,7 @@ PROBLEMS = [
     service.Event.PAYOUT_REFUSED,
     service.Event.REFUND_FAILED,
     service.Event.ACCOUNT_CHANGED,
+    service.Event.BUSINESS_REFUSED,
 ]
 
 

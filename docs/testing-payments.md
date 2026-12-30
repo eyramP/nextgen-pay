@@ -60,7 +60,8 @@ An owner or admin refunds a paid payment from its details. The pesewas of a refu
 | anything else | Arrives after a few seconds |
 
 In a new shop's first 30 days, 10% of each payment is held for 7 days, so the first payouts are smaller
-than the sales. **Payouts** shows how much is held and until when.
+than the sales. **Payouts** shows how much is held and until when. This ends once our staff have approved
+the shop as a registered business.
 
 Payouts of more than GHS 20,000 wait until finance or an admin has checked them, and above GHS 100,000
 two of them have to. To try it:

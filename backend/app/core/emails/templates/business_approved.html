@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block title %} Your business is approved {% endblock %}
+
+{% block header %} Your business is approved {% endblock %}
+
+{% block content %}
+<p>Hello,</p>
+
+<p>We checked the papers of {{ business_name }}. It can now take up to {{ payment_limit }} in one payment and {{ daily_limit }} in a day.</p>
+
+<p>We no longer hold back a part of new payments. What we already held goes out on the day we told you.</p>
+
+<p><a href="{{ home_url }}">Open your shop</a></p>
+
+{% endblock %}

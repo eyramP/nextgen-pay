@@ -5,6 +5,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from backend.app.core.config import settings
 from backend.app.core.emails.config import TEMPLATES_DIR
 from backend.app.core.logging import get_logger
+from backend.app.core.money import cedis
 from backend.app.core.tasks.email import send_email_task
 
 logger = get_logger()
@@ -162,6 +163,31 @@ def send_terms_changed_email(
         business_name=business_name,
         title=title,
         lines=lines,
+    )
+
+
+def send_business_approved_email(
+    email: str, business_name: str, payment_limit: int, daily_limit: int
+) -> None:
+    queue_email(
+        "business_approved",
+        "Your business is approved",
+        email,
+        business_name=business_name,
+        payment_limit=cedis(payment_limit),
+        daily_limit=cedis(daily_limit),
+        home_url=f"{settings.WEB_BASE_URL}/dashboard",
+    )
+
+
+def send_business_refused_email(email: str, business_name: str, reason: str) -> None:
+    queue_email(
+        "business_refused",
+        "We couldn't approve your business",
+        email,
+        business_name=business_name,
+        reason=reason,
+        papers_url=f"{settings.WEB_BASE_URL}/dashboard/papers",
     )
 
 

@@ -83,16 +83,12 @@ def _now(kind: ChangeKind, shop: Merchant) -> dict:
     }
 
 
-def _limits_in_log(old: Limits, new: Limits) -> str:
-    return ", ".join(f"{name} {a} to {b}" for name, a, b in new.changes_from(old))
-
-
 def _in_log(change: StaffChange) -> str:
     if change.kind == ChangeKind.FEE.value:
         old, new = percent(change.old["fee_bps"]), percent(change.new["fee_bps"])
         return f"Fee {old} to {new}"
     if change.kind == ChangeKind.LIMITS.value:
-        return _limits_in_log(Limits(**change.old), Limits(**change.new))
+        return Limits(**change.new).in_log(Limits(**change.old))
     return "Let the shop continue"
 
 
@@ -180,7 +176,7 @@ async def change_limits(
         Event.LIMITS_LOWERED,
         session,
         merchant_id=shop.id,
-        detail=f"{_limits_in_log(old, new)}. {without_private_parts(reason)}",
+        detail=f"{new.in_log(old)}. {without_private_parts(reason)}",
     )
     await terms.save_limits(shop, new, session)
     return shop

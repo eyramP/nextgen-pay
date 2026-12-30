@@ -45,6 +45,10 @@ class Limits:
         )
         return [(name, cedis(a), cedis(b)) for name, a, b in both if a != b]
 
+    def in_log(self, old: "Limits") -> str:
+        """How they changed, for the log of our staff"""
+        return ", ".join(f"{name} {a} to {b}" for name, a, b in self.changes_from(old))
+
 
 def check_fee(fee_bps: int) -> None:
     if not 0 <= fee_bps <= HIGHEST_FEE_BPS:

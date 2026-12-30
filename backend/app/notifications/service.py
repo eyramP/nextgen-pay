@@ -45,10 +45,16 @@ AUDIENCE = {
     Kind.ACCOUNT_CHANGED: Permission.MANAGE_PAYOUTS,
     Kind.SHOP_PAUSED: Permission.MANAGE_PAYOUTS,
     Kind.TERMS_CHANGED: Permission.MANAGE_PAYOUTS,
+    Kind.BUSINESS_CHECKED: Permission.SEND_PAPERS,
 }
-# Someone else can be in their account, they can't work until they act, or they pay
-# something else from now on
-ALWAYS_ON = {Kind.ACCOUNT_CHANGED, Kind.SHOP_PAUSED, Kind.TERMS_CHANGED}
+# Someone else can be in their account, they can't work until they act, they pay
+# something else from now on, or it is the answer to what they sent
+ALWAYS_ON = {
+    Kind.ACCOUNT_CHANGED,
+    Kind.SHOP_PAUSED,
+    Kind.TERMS_CHANGED,
+    Kind.BUSINESS_CHECKED,
+}
 
 
 class Event(str, Enum):
@@ -63,6 +69,8 @@ class Event(str, Enum):
     SHOP_CONTINUES = "shop_continues"
     FEE_CHANGED = "fee_changed"
     LIMITS_CHANGED = "limits_changed"
+    BUSINESS_APPROVED = "business_approved"
+    BUSINESS_REFUSED = "business_refused"
     # For the customer
     YOU_PAID = "you_paid"
     NOT_PAID = "not_paid"
@@ -136,6 +144,18 @@ NEWS = {
         "Read the details in our email.",
         "/dashboard",
     ),
+    Event.BUSINESS_APPROVED: News(
+        Kind.BUSINESS_CHECKED,
+        "Your business is approved",
+        "You can take larger payments now.",
+        "/dashboard",
+    ),
+    Event.BUSINESS_REFUSED: News(
+        Kind.BUSINESS_CHECKED,
+        "We couldn't approve your business",
+        "Read why, and send your papers again.",
+        "/dashboard/papers",
+    ),
     Event.YOU_PAID: News(None, "You paid {amount}", "", "/receipt/{to}"),
     Event.NOT_PAID: News(
         None,
@@ -153,6 +173,7 @@ PROBLEMS = [
     Event.REFUND_FAILED,
     Event.ACCOUNT_CHANGED,
     Event.SHOP_PAUSED,
+    Event.BUSINESS_REFUSED,
 ]
 CUSTOMER_EVENTS = [event for event, news in NEWS.items() if news.kind is None]
 SIMULATED = "Simulated. No real money moved."

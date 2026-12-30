@@ -77,6 +77,12 @@ celery_app.conf.beat_schedule = {
         "schedule": 3600.0,
         "options": {"expires": 3600},
     },
+    # Certificates of businesses we refused a while ago
+    "forget-refused-files": {
+        "task": "forget_refused_files",
+        "schedule": 3600.0,
+        "options": {"expires": 3600},
+    },
 }
 
 # Task arguments hold OTPs, so keep them out of events and Flower
@@ -86,6 +92,7 @@ celery_app.amqp.kwargsrepr_maxsize = 1
 celery_app.autodiscover_tasks(
     packages=[
         "backend.app.core.tasks",
+        "backend.app.merchants",
         "backend.app.moneycheck",
         "backend.app.notifications",
         "backend.app.payments",
