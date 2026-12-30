@@ -1,4 +1,5 @@
 import type { Receipt } from "./checkout";
+import type { Business } from "./papers";
 import type { FailedRefund } from "./refunds";
 import { weekdayAndDate, weekdayAndFullDate } from "./time";
 
@@ -125,6 +126,8 @@ export type ShopPause = {
 
 export type Home = {
   pause: ShopPause | null;
+  /** Only for the owner */
+  business: Business | null;
   period: Period | null;
   day: string | null;
   total: number;

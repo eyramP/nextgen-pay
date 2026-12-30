@@ -11,6 +11,7 @@ from backend.app.auth.deps import DbSession
 from backend.app.auth.schema import Message
 from backend.app.core.config import settings
 from backend.app.core.errors import api_error
+from backend.app.core.idempotency import IdempotencyKey
 from backend.app.core.rate_limit import limit_follows, visitor_id
 from backend.app.merchants.models import Merchant, Paused
 from backend.app.merchants.service import get_by_code, get_merchant
@@ -24,7 +25,6 @@ from backend.app.payments.models import (
     PaymentStatus,
     RefundStatus,
 )
-from backend.app.payments.routes import IdempotencyKey
 from backend.app.payments.schema import (
     CardAnswer,
     Payer,

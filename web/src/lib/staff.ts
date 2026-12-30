@@ -1,3 +1,4 @@
+import type { Papers } from "./papers";
 import type { Payment } from "./payments";
 import type { Payout, PayoutAccount } from "./payouts";
 import type { Refund } from "./refunds";
@@ -47,6 +48,7 @@ export const EVENTS: Record<string, string> = {
   change_approved: "Approved a request",
   change_refused: "Refused a request",
   change_taken_back: "Took back a request",
+  papers_opened: "Opened a business's certificate",
 };
 
 export type LogFilters = {
@@ -153,7 +155,22 @@ export type PayoutToCheck = Pick<
   approved_by_me: boolean;
 };
 
+/** That sent its papers. What is in them is on the shop's page */
+export type BusinessToCheck = { shop: ShopName; sent_at: string };
+
+export type ShopPapers = Papers & {
+  /** Only for those who check them */
+  details: {
+    id: string;
+    /** Null when they were saved with another key */
+    registration_number: string | null;
+    tin: string | null;
+    file_kind: string;
+  } | null;
+};
+
 export type ToDo = {
+  businesses: BusinessToCheck[];
   payouts: PayoutToCheck[];
   waiting: Change[];
   mine: Change[];
@@ -191,6 +208,7 @@ export type StaffShop = ShopName &
     account: PayoutAccount | null;
     /** The one that takes over later */
     change: PayoutAccount | null;
+    papers: ShopPapers | null;
   };
 
 export type ShopRefund = Refund &

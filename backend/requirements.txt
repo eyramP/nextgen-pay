@@ -32,7 +32,6 @@ celery==5.3.6
     #   flower
 certifi==2026.11.20
     # via
-    #   cloudinary
     #   httpcore
     #   httpx
 cffi==2.1.1
@@ -52,8 +51,6 @@ click-plugins==1.1.1.2
     # via celery
 click-repl==0.4.1
     # via celery
-cloudinary==1.39.1
-    # via -r backend/requirements.in
 colorama==0.4.6 ; sys_platform == 'win32'
     # via loguru
 cryptography==51.0.1
@@ -109,8 +106,6 @@ markupsafe==3.0.4
     #   mako
 opentelemetry-api==1.46.2
     # via fastapi
-pillow==13.0.0
-    # via -r backend/requirements.in
 prometheus-client==0.27.0
     # via flower
 prompt-toolkit==3.0.53
@@ -145,8 +140,6 @@ redis==5.0.3
     # via -r backend/requirements.in
 regex==2026.12.31
     # via fastapi-mail
-six==1.17.0
-    # via cloudinary
 sqlalchemy==2.0.50
     # via
     #   -r backend/requirements.in
@@ -183,8 +176,6 @@ tzdata==2026.6
     #   celery
     #   kombu
     #   python-dateutil
-urllib3==2.8.1
-    # via cloudinary
 uvicorn==0.58.0
     # via -r backend/requirements.in
 uvloop==0.24.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'

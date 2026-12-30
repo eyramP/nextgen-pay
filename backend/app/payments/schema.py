@@ -12,7 +12,7 @@ from pydantic import (
 )
 
 from backend.app.core.phone import HiddenPhone, ghana_mobile
-from backend.app.merchants.schema import PauseView
+from backend.app.merchants.schema import BusinessView, PauseView
 from backend.app.payments.models import (
     Channel,
     FailureReason,
@@ -221,6 +221,8 @@ class Home(BaseModel):
     refunded: int
     refund_count: int
     pause: PauseView | None
+    # Only for the owner
+    business: BusinessView | None
     # Whatever the period, and only for those who can refund
     failed_refunds: list[FailedRefund]
     # The latest in this period, also those waiting or failed

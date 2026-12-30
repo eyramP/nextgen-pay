@@ -2,13 +2,14 @@ import uuid
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from backend.app.auth.deps import DbSession
 from backend.app.auth.service import full_names
 from backend.app.core.errors import api_error
+from backend.app.core.idempotency import IdempotencyKey
 from backend.app.ledger.service import merchant_balance
-from backend.app.merchants import pausing
+from backend.app.merchants import papers, pausing
 from backend.app.merchants.deps import allows, require_permission
 from backend.app.merchants.models import MerchantMember
 from backend.app.merchants.permissions import Permission
@@ -50,10 +51,6 @@ CanViewBalance = Annotated[
 ]
 CanRefund = Annotated[MerchantMember, Depends(require_permission(Permission.REFUND))]
 ADay = Annotated[date | None, Query(ge=date(2020, 1, 1), le=date(2100, 1, 1))]
-# The same value again returns the first payment or refund, so a retry never moves money twice
-IdempotencyKey = Annotated[
-    str, Header(min_length=8, max_length=100, pattern=r"^[\x21-\x7e]+$")
-]
 
 
 @router.post("/payments", status_code=status.HTTP_201_CREATED)
@@ -82,6 +79,7 @@ async def get_home(
     # For the calendar, any day in it. Or else the month of the day, or this month
     month: ADay = None,
 ) -> Home:
+    shop = await get_merchant(member.merchant_id, session)
     return Home.model_validate(
         {
             **await service.home(member.merchant_id, period, day, month, session),
@@ -92,9 +90,8 @@ async def get_home(
                 allows(member, Permission.REFUND),
                 session,
             ),
-            "pause": pausing.shown_to(
-                member, await get_merchant(member.merchant_id, session)
-            ),
+            "pause": pausing.shown_to(member, shop),
+            "business": await papers.shown_to(member, shop, session),
         },
         from_attributes=True,
     )

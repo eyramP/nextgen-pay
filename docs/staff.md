@@ -5,8 +5,8 @@ who opens that address sees that the page doesn't exist.
 
 ## Before the first one
 
-Staff can't sign in without `ENCRYPTION_KEY`. It keeps the secrets of their authenticator apps
-unreadable in the database.
+Staff can't sign in without `ENCRYPTION_KEY`, and businesses can't send their papers. It keeps the
+secrets of authenticator apps, and those papers, unreadable in the database.
 
 1. Make a random value:
 
@@ -18,7 +18,7 @@ unreadable in the database.
 3. Run `make build`.
 
 Keep a copy somewhere safe, never in the code. With another key, nobody's authenticator works any
-more and everyone has to set it up again.
+more and everyone has to set it up again. The papers of businesses can't be read any more either.
 
 ## Adding someone
 
@@ -82,6 +82,17 @@ Compliance and admins can pause a shop on its page, at once and alone. They choo
   nobody in the shop sees the reason. They only hear that the shop is paused, and where to write.
 
 With new payments paused, customers read on the shop's link that it can't take payments right now.
+
+## Checking a business
+
+An owner sends the registration number, TIN and certificate under **Business papers**, which Home links
+to. The certificate is a JPG, PNG or PDF of up to 5 MB. One set is checked at a time.
+
+- It is under **To do** for compliance and admins, who read the numbers and open the certificate on the
+  shop's page. Support and finance only see that the business is being checked.
+- Opening the certificate is saved in the log first. The browser is told not to keep it and to run
+  nothing in it. Files aren't checked for viruses, so don't download them.
+- The numbers and the file are stored encrypted in our own database, and never in the log.
 
 ## Checking large payouts
 

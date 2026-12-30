@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import BigInteger, CheckConstraint, UniqueConstraint
+from sqlalchemy import BigInteger, CheckConstraint, Index, Text, UniqueConstraint
 from sqlalchemy.dialects import postgresql as pg
 from sqlmodel import Column, Field, SQLModel
 
@@ -86,3 +86,56 @@ class MerchantMember(SQLModel, table=True):
         default_factory=utc_now,
         sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),
     )
+
+
+class PapersStatus(str, Enum):
+    WAITING = "waiting"
+    APPROVED = "approved"
+    REFUSED = "refused"
+
+
+class FileKind(str, Enum):
+    JPG = "image/jpeg"
+    PNG = "image/png"
+    PDF = "application/pdf"
+
+
+class Papers(SQLModel, table=True):
+    """What an owner sent to show that the business is registered.
+
+    The numbers are encrypted. Read them through merchants/papers.py.
+    """
+
+    __table_args__ = (
+        UniqueConstraint("merchant_id", "idempotency_key"),
+        # One set at a time
+        Index(
+            "papers_one_waiting",
+            "merchant_id",
+            unique=True,
+            postgresql_where="status = 'WAITING'",
+        ),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    merchant_id: uuid.UUID = Field(foreign_key="merchant.id", ondelete="CASCADE")
+    sent_by: uuid.UUID = Field(foreign_key="user.id")
+    idempotency_key: str = Field(max_length=100)
+    status: PapersStatus = PapersStatus.WAITING
+    registration_number: str = Field(sa_type=Text)
+    tin: str = Field(sa_type=Text)
+    file_kind: FileKind
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False),
+    )
+
+
+class PapersFile(SQLModel, table=True):
+    """The certificate, encrypted. On its own, so that lists never load it and it can be
+    deleted while the rest stays"""
+
+    papers_id: uuid.UUID = Field(
+        foreign_key="papers.id", primary_key=True, ondelete="CASCADE"
+    )
+    content: str = Field(sa_type=Text)

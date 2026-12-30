@@ -23,6 +23,7 @@ import { usePolling } from "@/lib/use-polling";
 import { Choices } from "./choices";
 import { FailedRefunds } from "./failed-refunds";
 import { HomePayouts } from "./home-payouts";
+import { PapersMessage, RegisteredLater } from "./papers-message";
 import { PauseMessage } from "./pause-message";
 import { PaymentRow } from "./payment-row";
 import { SalesCalendar } from "./sales-calendar";
@@ -151,6 +152,8 @@ export function LiveHome({
         <PauseMessage pause={home.pause} isOwner={canManagePayouts} />
       )}
 
+      {home.business && <PapersMessage business={home.business} />}
+
       {firstPayout && home.newest_paid && (
         <HomePayouts
           merchantId={merchant.merchant_id}
@@ -265,6 +268,8 @@ export function LiveHome({
           {!monthLoaded && problem}
         </>
       )}
+
+      {home.business && <RegisteredLater business={home.business} />}
     </section>
   );
 }

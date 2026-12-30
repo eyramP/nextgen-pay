@@ -56,6 +56,7 @@ async def test_a_new_shop(ama, shop):
     today = utc_now().date()
     assert await home(ama, shop) == {
         "pause": None,
+        "business": {"kind": "individual", "papers": None},
         "period": "today",
         "day": None,
         "today": str(today),

@@ -30,6 +30,9 @@ export const canSeePayouts = (shop: Me["merchants"][number]) =>
 export const canManagePayouts = (shop: Me["merchants"][number]) =>
   shop.permissions.includes("manage_payouts");
 
+export const canSendPapers = (shop: Me["merchants"][number]) =>
+  shop.permissions.includes("send_papers");
+
 /** The same as who hears about anything in the API. Developers don't */
 export const hearsNews = (shop: Me["merchants"][number]) =>
   canTakePayments(shop) || canSeePayouts(shop);

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { getStaff, signedInGet } from "@/lib/session";
 import { TO_DO_PATH, type ToDo } from "@/lib/staff";
 
+import { BusinessesToCheck } from "./businesses-to-check";
 import { PayoutsToCheck } from "./payouts-to-check";
 import { MyRequests, Waiting } from "./requests";
 
@@ -22,12 +23,13 @@ export default function ToDoPage() {
 
 async function Requests() {
   const { first_name, staff_role } = await getStaff();
-  const { payouts, waiting, mine } = await signedInGet<ToDo>(TO_DO_PATH);
+  const { businesses, payouts, waiting, mine } =
+    await signedInGet<ToDo>(TO_DO_PATH);
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1">
-          {!waiting.length && !payouts.length && (
+          {!waiting.length && !payouts.length && !businesses.length && (
             <p>Nothing is waiting for you, {first_name}.</p>
           )}
           <p className="text-sm text-muted-foreground">
@@ -35,6 +37,7 @@ async function Requests() {
           </p>
         </div>
         <PayoutsToCheck payouts={payouts} />
+        <BusinessesToCheck businesses={businesses} />
         <Waiting changes={waiting} />
       </div>
       {mine.length > 0 && <MyRequests changes={mine} />}

@@ -10,7 +10,7 @@ from backend.app.auth.deps import CurrentSession, DbSession
 from backend.app.auth.models import StaffRole, User
 from backend.app.auth.schema import Message
 from backend.app.merchants.service import get_by_code
-from backend.app.staff import changes, log, people, sessions
+from backend.app.staff import changes, log, papers, people, sessions
 from backend.app.staff.deps import require_staff
 from backend.app.staff.models import Event
 from backend.app.staff.payouts import list_to_check
@@ -41,7 +41,12 @@ async def stay_signed_in(signed_in: CurrentSession, session: DbSession) -> TimeL
 @router.get("/to-do")
 async def get_to_do(user: Annotated[User, all_staff], session: DbSession) -> ToDo:
     waiting, mine = await changes.for_person(user, session)
-    return ToDo(payouts=await list_to_check(user, session), waiting=waiting, mine=mine)
+    return ToDo(
+        businesses=await papers.list_to_check(user, session),
+        payouts=await list_to_check(user, session),
+        waiting=waiting,
+        mine=mine,
+    )
 
 
 @router.post("/changes/{change_id}/approve", dependencies=[can_answer])

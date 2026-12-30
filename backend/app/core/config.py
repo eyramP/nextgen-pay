@@ -1,6 +1,5 @@
 from typing import Literal
 
-import cloudinary
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -67,8 +66,9 @@ class Settings(BaseSettings):
     COOKIE_PATH: str = "/"
     SIGNING_KEY: str = Field(min_length=32)
     PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES: int = 30
-    # For what must stay unreadable in the database, like authenticator secrets. Staff
-    # can't sign in without it. When it changes, they must set up their app again
+    # For what must stay unreadable in the database: authenticator secrets and the papers
+    # of businesses. Staff can't sign in without it, and with another one they must set up
+    # their app again and nobody can read the papers
     ENCRYPTION_KEY: str = Field(default="", repr=False)
     # How long staff have between their password and their code, and to set up the app
     STAFF_SIGN_IN_MINUTES: int = 10
@@ -81,10 +81,6 @@ class Settings(BaseSettings):
     STAFF_IDLE_MINUTES: int = 30
     STAFF_SESSION_HOURS: int = 12
 
-    CLOUDINARY_CLOUD_NAME: str = ""
-    CLOUDINARY_API_KEY: str = ""
-    CLOUDINARY_API_SECRET: str = ""
-
     # Push notifications. Without all of these they are not offered. See docs/notifications.md
     FIREBASE_PROJECT_ID: str = ""
     FIREBASE_API_KEY: str = ""
@@ -96,8 +92,8 @@ class Settings(BaseSettings):
     # How long the list of notifications in the app goes back
     KEEP_NEWS_DAYS: int = 90
 
+    # Of a business's certificate. The web app says 5 MB too
     MAX_FILE_SIZE: int = 5 * 1024 * 1024
-    MAX_DIMENSION: int = 4096
 
     # Sign-in attempts allowed from one address, across all accounts
     AUTH_ATTEMPTS_PER_IP: int = 30
@@ -128,8 +124,6 @@ class Settings(BaseSettings):
     HOLD_PERCENT: int = 10
     HOLD_NEW_SHOP_DAYS: int = 30
     HOLD_DAYS: int = 7
-    # How long a link to a private document works
-    PRIVATE_IMAGE_LINK_MINUTES: int = 5
 
     @field_validator("ENCRYPTION_KEY")
     @classmethod
@@ -148,9 +142,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-
-cloudinary.config(
-    cloud_name=settings.CLOUDINARY_CLOUD_NAME,
-    api_key=settings.CLOUDINARY_API_KEY,
-    api_secret=settings.CLOUDINARY_API_SECRET,
-)

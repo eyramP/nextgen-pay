@@ -56,8 +56,10 @@ export function postFor<T>(
   path: string,
   data?: object,
   headers?: Record<string, string>,
+  timeoutMs = TIMEOUT_MS,
 ): Promise<T> {
   return send<T>(path, {
+    signal: AbortSignal.timeout(timeoutMs),
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(data ?? {}),
@@ -90,7 +92,8 @@ export const postSignedIn = <T>(
   path: string,
   data?: object,
   headers?: Record<string, string>,
-) => signedIn(() => postFor<T>(path, data, headers));
+  timeoutMs?: number,
+) => signedIn(() => postFor<T>(path, data, headers, timeoutMs));
 
 /** Returns the API's message, which is written for people */
 export async function post(path: string, data?: object): Promise<string> {

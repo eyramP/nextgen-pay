@@ -26,7 +26,7 @@ from backend.app.payments.simulator import SIMULATOR
 from backend.app.payouts import payday
 from backend.app.payouts.schema import PayoutAccountView, PayoutPage, PayoutView
 from backend.app.payouts.service import get_accounts
-from backend.app.staff import changes, log
+from backend.app.staff import changes, log, papers
 from backend.app.staff.activity import record, without_private_parts
 from backend.app.staff.deps import require_staff
 from backend.app.staff.models import Activity, ChangeKind, Event, ShopNote
@@ -169,6 +169,7 @@ async def open_shop(
         ],
         account=PayoutAccountView.of(account) if account else None,
         change=PayoutAccountView.of(change) if change else None,
+        papers=await papers.of_shop(shop.id, user, session),
         **(await _state(shop, session)).model_dump(),
     )
 

@@ -6,7 +6,13 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
 from backend.app.auth.models import AccountStatus, StaffRole
 from backend.app.core.phone import HiddenPhone
-from backend.app.merchants.models import MerchantKind, MerchantRole, Paused
+from backend.app.merchants.models import (
+    FileKind,
+    MerchantKind,
+    MerchantRole,
+    Paused,
+)
+from backend.app.merchants.schema import PapersView
 from backend.app.payments.schema import RefundView
 from backend.app.payouts.schema import PayoutAccountView
 from backend.app.staff.models import ChangeKind, ChangeStatus
@@ -212,7 +218,30 @@ class PayoutToCheck(BaseModel):
     approved_by_me: bool
 
 
+class BusinessToCheck(BaseModel):
+    """Its numbers are on the shop's page, where each visit is in the log"""
+
+    shop: ShopName
+    sent_at: datetime
+
+
+class PapersDetails(BaseModel):
+    """Only for those who check them"""
+
+    id: uuid.UUID
+    # Empty when they were saved with another key
+    registration_number: str | None
+    tin: str | None
+    file_kind: FileKind
+
+
+class ShopPapers(PapersView):
+    details: PapersDetails | None
+
+
 class ToDo(BaseModel):
+    # That sent their papers, oldest first
+    businesses: list[BusinessToCheck]
     # Large ones that wait for a check, oldest first
     payouts: list[PayoutToCheck]
     # For this person to answer, oldest first
@@ -241,6 +270,8 @@ class ShopPage(ShopName, ShopState):
     # Where payouts go, and the account that takes over later
     account: PayoutAccountView | None
     change: PayoutAccountView | None
+    # Of the registered business, if it sent any
+    papers: ShopPapers | None
 
 
 class ShopRefund(RefundView):

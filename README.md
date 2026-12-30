@@ -62,13 +62,13 @@ its `service.py`.
 | Folder | What |
 |---|---|
 | `backend/app/auth` | People, sign-in and sessions |
-| `backend/app/merchants` | Businesses, their teams and what each role may do |
+| `backend/app/merchants` | Businesses, their teams and papers, and what each role may do |
 | `backend/app/ledger` | The record of every pesewa |
 | `backend/app/payments` | Payments, requests and refunds, and the simulated networks and card company |
 | `backend/app/payouts` | Sending shops their money, and the simulated companies that do it |
 | `backend/app/moneycheck` | The daily check that providers hold as much as the ledger says |
 | `backend/app/notifications` | The list behind the bell, and messages on people's devices |
-| `backend/app/staff` | Our own staff: signing in with an authenticator app, lost phones, finding, helping and pausing any shop, checking large payouts, changing fees and limits, what needs a second person, and the log of what they do |
+| `backend/app/staff` | Our own staff: signing in with an authenticator app, lost phones, finding, helping and pausing any shop, checking large payouts and the papers of businesses, changing fees and limits, what needs a second person, and the log of what they do |
 | `backend/app/core` | Settings, database, email, limits and background tasks |
 | `web` | The web app: dashboard, checkout and receipts |
 
@@ -144,7 +144,7 @@ packages with known security problems.
 
 - [Trying payments and payouts](docs/testing-payments.md): numbers and test cards for every outcome
 - [Setting up notifications](docs/notifications.md): connecting your own Firebase project
-- [Our own staff](docs/staff.md): adding someone, signing in with an authenticator app, a lost phone, helping or pausing a shop, checking large payouts, changing fees and limits, what needs a colleague, and who did what
+- [Our own staff](docs/staff.md): adding someone, signing in with an authenticator app, a lost phone, helping or pausing a shop, checking businesses and large payouts, changing fees and limits, what needs a colleague, and who did what
 - [Running NextGen Pay](docs/running.md): on a phone, the daily money check, and putting it online
 - [Rules for working on the code](AGENTS.md)
 
