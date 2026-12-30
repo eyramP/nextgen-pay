@@ -3,11 +3,10 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
+import { NewsRow } from "@/components/news-row";
 import { Button } from "@/components/ui/button";
 import { getSignedIn } from "@/lib/api";
 import { allNewsPath, theList, withLatest, type NewsPage } from "@/lib/news";
-
-import { NewsRow } from "../news-row";
 
 /** Everything that is kept, newest first. The bell says when there is something new */
 export function AllNews({ first }: { first: NewsPage }) {

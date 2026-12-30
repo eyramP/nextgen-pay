@@ -262,9 +262,12 @@ export type ToDo = {
   holidays: number | null;
   waiting: Change[];
   mine: Change[];
+  /** Of what waits, the same as behind the bell */
+  ids: string[];
 };
 
 export const TO_DO_PATH = "/staff/to-do";
+export const TO_DO_PAGE = "/staff";
 
 export type ShopState = Fee &
   Limits & {

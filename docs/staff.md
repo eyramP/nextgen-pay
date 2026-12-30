@@ -176,6 +176,18 @@ it with a reason.
 
 After a refused payout, finance may also ask for and approve that the shop continues.
 
+## Hearing that something waits
+
+- **The bell** on every page counts what is new on this person's To do list. Opening it, or To do, clears
+  the number on all their devices. What a colleague finished is gone from it, and support has no bell,
+  because nothing ever waits for them.
+- **A message** on the page says it when something arrives. While a window is open it waits until that is
+  closed.
+- **An email** on working days at 8:00 (`STAFF_EMAIL_HOUR`), with only how many things wait. It comes once
+  a day, also when the servers start later, and not when nothing waits.
+
+The bell looks every 15 seconds. That doesn't count as using the page, so it never keeps someone signed in.
+
 ## Who did what
 
 Admins read the log under **Activity**, by person, by what happened, by shop and by date. The database

@@ -17,6 +17,7 @@ import {
 } from "@/lib/staff";
 import { dateAndTime } from "@/lib/time";
 
+import { Card } from "./card";
 import { useDone } from "./done";
 import { Fact } from "./fact";
 import { NewCodeField } from "./new-code";
@@ -50,10 +51,7 @@ export function Waiting({ changes }: { changes: Change[] }) {
           const { id, by, reason, ends_at } = change;
           const { label } = wordsFor(change);
           return (
-            <li
-              key={id}
-              className="flex flex-col gap-4 rounded-lg bg-card p-5 text-card-foreground"
-            >
+            <Card key={id} id={id}>
               <Asked change={change} as="h2" />
               <dl className="grid gap-4 sm:grid-cols-2">
                 <Fact name={`Why ${by} asks for it`}>{reason}</Fact>
@@ -80,7 +78,7 @@ export function Waiting({ changes }: { changes: Change[] }) {
                   Refuse
                 </Button>
               </div>
-            </li>
+            </Card>
           );
         })}
       </ul>

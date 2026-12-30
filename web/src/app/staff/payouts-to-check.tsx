@@ -11,6 +11,7 @@ import { cedis } from "@/lib/money";
 import { staffShopPath, type PayoutToCheck } from "@/lib/staff";
 import { dateAndTime } from "@/lib/time";
 
+import { Card } from "./card";
 import { useDone } from "./done";
 import { Fact } from "./fact";
 import { NewCodeField } from "./new-code";
@@ -93,7 +94,7 @@ function ToCheck({
   const problem = inTheWay(payout);
   const what = `the payout of ${cedis(amount)} to ${shop.business_name}`;
   return (
-    <li className="flex flex-col gap-4 rounded-lg bg-card p-5 text-card-foreground">
+    <Card id={payout.id}>
       <div>
         <h2 className="font-bold wrap-anywhere">
           Payout to{" "}
@@ -175,7 +176,7 @@ function ToCheck({
           Refuse
         </Button>
       </div>
-    </li>
+    </Card>
   );
 }
 

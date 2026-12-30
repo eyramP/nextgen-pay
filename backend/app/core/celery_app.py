@@ -66,6 +66,12 @@ celery_app.conf.beat_schedule = {
         "schedule": 600.0,
         "options": {"expires": 600},
     },
+    # Looks at the clock itself as well
+    "email-staff": {
+        "task": "email_staff",
+        "schedule": 60.0,
+        "options": {"expires": 60},
+    },
     # Customers' devices, once nothing more can happen to their payment
     "forget-followers": {
         "task": "forget_followers",
@@ -97,6 +103,7 @@ celery_app.autodiscover_tasks(
         "backend.app.notifications",
         "backend.app.payments",
         "backend.app.payouts",
+        "backend.app.staff",
     ],
     related_name="tasks",
     force=True,

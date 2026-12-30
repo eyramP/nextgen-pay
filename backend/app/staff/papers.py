@@ -119,6 +119,7 @@ async def list_to_check(user: User, session: AsyncSession) -> list[BusinessToChe
     }
     return [
         BusinessToCheck(
+            id=p.id,
             shop=ShopName.model_validate(shops[p.merchant_id], from_attributes=True),
             sent_at=p.created_at,
         )

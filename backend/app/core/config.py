@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     SMALLEST_PAYOUT: int = 10_00
     # From when providers are asked each day how much they hold. An hour before payouts
     MONEY_CHECK_HOUR: int = 6
+    # When staff get an email about what waits for them, on working days
+    STAFF_EMAIL_HOUR: int = 8
     # Larger payouts wait until one of our staff has checked them
     CHECK_PAYOUTS_ABOVE: int = 20_000_00
     # And above this, two of them

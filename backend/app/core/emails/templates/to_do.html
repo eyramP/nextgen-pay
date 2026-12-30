@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block title %} {{ what }} waiting for you {% endblock %}
+
+{% block header %} {{ what }} waiting for you {% endblock %}
+
+{% block content %}
+<p>Sign in to see what it is.</p>
+
+<p><a href="{{ to_do_url }}">Open To do</a></p>
+
+{% endblock %}

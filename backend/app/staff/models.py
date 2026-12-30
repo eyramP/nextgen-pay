@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 
 from sqlalchemy import BigInteger, Identity, Index, text
@@ -169,3 +169,19 @@ class StaffChange(SQLModel, table=True):
     answered_by: uuid.UUID | None = Field(default=None, foreign_key="user.id")
     # Why it was refused
     answer: str | None = Field(default=None, max_length=500)
+
+
+class SeenToDo(SQLModel, table=True):
+    """What someone saw behind the bell, for as long as it waits for them"""
+
+    user_id: uuid.UUID = Field(
+        foreign_key="user.id", primary_key=True, ondelete="CASCADE"
+    )
+    # An id of to_do.py
+    item: str = Field(primary_key=True, max_length=100)
+
+
+class MorningEmail(SQLModel, table=True):
+    """A day on which everyone was told what waits for them"""
+
+    day: date = Field(primary_key=True)

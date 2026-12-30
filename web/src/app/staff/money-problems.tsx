@@ -6,6 +6,8 @@ import { cedis } from "@/lib/money";
 import { holidaysOf, providerName, type MoneyProblem } from "@/lib/staff";
 import { dateAndTime } from "@/lib/time";
 
+import { OPENED } from "./card";
+
 const CARD =
   "flex flex-wrap items-center justify-between gap-4 rounded-lg bg-card p-5 text-card-foreground";
 const LINK = cn(buttonVariants({ variant: "outline" }), "h-11 px-4");
@@ -51,7 +53,7 @@ function Problem({ problem }: { problem: MoneyProblem }) {
         </li>
       )}
       {late_since && (
-        <li className={CARD}>
+        <li id={`late-${problem.provider}`} className={cn(CARD, OPENED)}>
           <div className="min-w-0">
             <h2 className="font-bold wrap-anywhere">
               {name} hasn&apos;t said how {late}{" "}

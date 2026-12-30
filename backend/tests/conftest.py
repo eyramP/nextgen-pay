@@ -56,7 +56,7 @@ async def clean_state(migrated_database):
         await conn.execute(
             text(
                 'truncate "user", merchant, ledgeraccount, ledgertransaction, '
-                "ledgerentry, payment, simulatorcharge, payday, moneycheck, "
+                "ledgerentry, payment, simulatorcharge, payday, moneycheck, morningemail, "
                 "simulatorpayout, simulatorrefund cascade"
             )
         )

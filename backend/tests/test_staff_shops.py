@@ -450,6 +450,7 @@ async def test_staff_cannot_act_as_the_shop(kojo, efua, ama, shop, db):
     }
     # A new one here needs a second look: can it take money or act for a shop?
     assert writes == {
+        ("post", "bell/seen"),
         ("post", "session/used"),
         ("post", "people/{user_id}/authenticator/reset"),
         ("post", "shops/search"),

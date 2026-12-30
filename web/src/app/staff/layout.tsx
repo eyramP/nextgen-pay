@@ -5,8 +5,10 @@ import { Suspense } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
 import { SimulatedBanner } from "@/components/simulated-banner";
 import { SITE_NAME } from "@/lib/config";
-import { getStaff, type Me } from "@/lib/session";
+import { getStaff, signedInGet, type Me } from "@/lib/session";
+import { BELL_PATH, type StaffBell } from "@/lib/staff-bell";
 
+import { Bell } from "./bell";
 import { StaffMenu } from "./menu";
 import { StaySignedIn } from "./stay-signed-in";
 
@@ -29,7 +31,12 @@ export default function StaffLayout({ children }: LayoutProps<"/staff">) {
           <Suspense fallback={<StaffMenu />}>
             <MyMenu />
           </Suspense>
-          <SignOutButton />
+          <div className="flex items-center gap-2">
+            <Suspense>
+              <MyBell />
+            </Suspense>
+            <SignOutButton />
+          </div>
         </header>
         <main>{children}</main>
       </div>
@@ -51,4 +58,22 @@ async function MyMenu() {
       <StaySignedIn />
     </>
   );
+}
+
+async function MyBell() {
+  try {
+    // Nothing ever waits for them
+    if ((await getStaff()).staff_role === "support") return null;
+  } catch (e) {
+    unstable_rethrow(e);
+    return null; // as in the menu
+  }
+  let first: StaffBell | null = null;
+  try {
+    first = await signedInGet<StaffBell>(BELL_PATH);
+  } catch (e) {
+    unstable_rethrow(e);
+    // The bell says so and tries again
+  }
+  return <Bell first={first?.news ?? null} />;
 }

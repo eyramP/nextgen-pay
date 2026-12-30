@@ -8,6 +8,7 @@ import { BusinessesToCheck } from "./businesses-to-check";
 import { HolidaysToConfirm, MoneyProblems } from "./money-problems";
 import { PayoutsToCheck } from "./payouts-to-check";
 import { MyRequests, Waiting } from "./requests";
+import { Shown } from "./shown";
 
 export const metadata: Metadata = { title: "To do" };
 
@@ -24,7 +25,7 @@ export default function ToDoPage() {
 
 async function Requests() {
   const { first_name, staff_role } = await getStaff();
-  const { businesses, payouts, money, holidays, waiting, mine } =
+  const { businesses, payouts, money, holidays, waiting, mine, ids } =
     await signedInGet<ToDo>(TO_DO_PATH);
   const nothing =
     !money.length &&
@@ -41,6 +42,7 @@ async function Requests() {
             You work here as {staff_role}.
           </p>
         </div>
+        <Shown ids={ids} />
         <MoneyProblems problems={money} />
         <PayoutsToCheck payouts={payouts} />
         <BusinessesToCheck businesses={businesses} />

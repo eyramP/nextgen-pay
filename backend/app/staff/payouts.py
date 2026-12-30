@@ -16,6 +16,7 @@ from backend.app.merchants.service import find_merchants, lock_merchant
 from backend.app.payouts import checking
 from backend.app.payouts.models import Payout
 from backend.app.payouts.schema import PayoutAccountView
+from backend.app.payouts.simulator import SIMULATOR
 from backend.app.staff.activity import record, without_private_parts
 from backend.app.staff.deps import require_staff
 from backend.app.staff.models import Event
@@ -128,6 +129,7 @@ async def list_to_check(user: User, session: AsyncSession) -> list[PayoutToCheck
             shop=ShopName.model_validate(
                 shops[found.payout.merchant_id], from_attributes=True
             ),
+            simulated=found.payout.provider == SIMULATOR,
             paused=shops[found.payout.merchant_id].paused != Paused.NOTHING,
             account=AccountToPay(
                 **PayoutAccountView.of(found.account).model_dump(),

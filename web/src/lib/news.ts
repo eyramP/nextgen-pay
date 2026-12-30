@@ -1,10 +1,9 @@
 import { getSignedIn, postSignedIn } from "./api";
 import type { Kind } from "./notifications";
 
-/** One line of the list behind the bell */
-export type NewsLine = {
+/** One line of the list behind the bell, for shops and for our staff */
+export type BellLine = {
   id: string;
-  kind: Kind;
   /** Something they may have to act on */
   problem: boolean;
   title: string;
@@ -16,6 +15,8 @@ export type NewsLine = {
   created_at: string;
   new: boolean;
 };
+
+export type NewsLine = BellLine & { kind: Kind };
 
 export type News = {
   /** Stops at 100 */
@@ -56,7 +57,7 @@ export const seeNews = (up_to: string) =>
 export const countText = (count: number) => (count > 99 ? "99+" : `${count}`);
 
 /** As a message on the page: the one that arrived, or how many */
-export function inShort(arrived: NewsLine[]) {
+export function inShort(arrived: BellLine[], all: string) {
   const [first] = arrived;
   if (arrived.length === 1) return first;
   const problem = arrived.find((line) => line.problem);
@@ -64,7 +65,7 @@ export function inShort(arrived: NewsLine[]) {
     title: `${arrived.length > 9 ? "10+" : arrived.length} new notifications`,
     // It would be missed in a number
     text: problem?.title ?? "",
-    path: NEWS_PAGE,
+    path: all,
     simulated: arrived.some((line) => line.simulated),
     shop: null,
   };

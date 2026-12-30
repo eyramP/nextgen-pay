@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import Link from "next/link";
 
-import type { NewsLine } from "@/lib/news";
+import type { BellLine } from "@/lib/news";
 import { shortDateAndTime } from "@/lib/time";
 
 /** One notification, in the bell and in the full list */
@@ -10,7 +10,7 @@ export function NewsRow({
   fresh,
   close,
 }: {
-  line: NewsLine;
+  line: BellLine;
   fresh: boolean;
   /** Closes the bell */
   close?: () => void;
@@ -24,6 +24,8 @@ export function NewsRow({
     <li>
       <Link
         href={line.path}
+        // Loading a shop early would count as opening it, for our staff
+        prefetch={false}
         onClick={close}
         className={cn(
           "flex min-h-14 items-center gap-3 px-4 py-3 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset dark:hover:bg-teal-700",

@@ -35,13 +35,21 @@ def test_weak_keys_are_refused(key):
 
 
 @pytest.mark.parametrize(
-    "command",
-    ["add_staff", "holidays", "pay_now", "reset_authenticator", "show_ledger"],
+    "module",
+    [
+        "main",
+        "core.celery_app",
+        "scripts.add_staff",
+        "scripts.holidays",
+        "scripts.pay_now",
+        "scripts.reset_authenticator",
+        "scripts.show_ledger",
+    ],
 )
-def test_commands_start_by_themselves(command):
+def test_it_starts_by_itself(module):
     """Here the whole app is loaded already, which hides imports that go in a circle"""
     done = subprocess.run(  # noqa: S603
-        [sys.executable, "-c", f"import backend.app.scripts.{command}"],
+        [sys.executable, "-c", f"import backend.app.{module}"],
         capture_output=True,
         text=True,
     )

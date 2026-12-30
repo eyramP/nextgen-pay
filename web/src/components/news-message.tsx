@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { inShort, type NewsLine } from "@/lib/news";
+import { inShort, type BellLine } from "@/lib/news";
 
 const SHOWN_FOR_MS = 6000;
 /** Room for a message at the top, with some space around it */
@@ -15,15 +15,18 @@ const TOP_PX = 150;
 /** Says on the page what arrived while it was open. A problem stays until it is closed */
 export function NewsMessage({
   arrived,
+  all,
   hidden,
   close,
 }: {
-  arrived: NewsLine[];
+  arrived: BellLine[];
+  /** The page that opens when it is more than one */
+  all: string;
   /** They are in the open list already, so only screen readers hear it */
   hidden: boolean;
   close: () => void;
 }) {
-  const news = arrived.length ? inShort(arrived) : undefined;
+  const news = arrived.length ? inShort(arrived, all) : undefined;
   const about =
     news && [news.shop, news.simulated && "Simulated"].filter(Boolean);
   return (
@@ -44,6 +47,8 @@ export function NewsMessage({
         >
           <Link
             href={news.path}
+            // As in the list
+            prefetch={false}
             onClick={close}
             className="min-w-0 grow rounded-md px-3 py-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >

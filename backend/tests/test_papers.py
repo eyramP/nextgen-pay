@@ -247,7 +247,7 @@ async def test_compliance_and_admins_have_it_to_do(ama, sent, kojo, efua, outbox
         (business,) = (await to_do(who))["businesses"]
         assert business["shop"]["business_name"] == "Ama's Shop"
         # The numbers are on the shop's page, where a visit is in the log
-        assert set(business) == {"shop", "sent_at"}
+        assert set(business) == {"id", "shop", "sent_at"}
     for role in (StaffRole.SUPPORT, StaffRole.FINANCE):
         other = await someone(outbox, role.value, role, "10.0.0.7")
         assert (await to_do(other))["businesses"] == []

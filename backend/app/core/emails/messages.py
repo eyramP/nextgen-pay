@@ -216,6 +216,18 @@ def send_welcome_email(
     )
 
 
+def send_to_do_email(email: str, count: int) -> None:
+    """Only the number, because an email can be read by others"""
+    what = "1 thing is" if count == 1 else f"{count} things are"
+    queue_email(
+        "to_do",
+        f"{what} waiting for you",
+        email,
+        what=what,
+        to_do_url=f"{settings.WEB_BASE_URL}/staff",
+    )
+
+
 def send_password_reset_email(email: str, token: str) -> None:
     queue_email(
         "password_reset",

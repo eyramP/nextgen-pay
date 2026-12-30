@@ -1,0 +1,10 @@
+{% extends "base.txt" %}
+
+{% block header %} {{ what }} waiting for you {% endblock %}
+
+{% block content %}
+Sign in to see what it is.
+
+Open To do: {{ to_do_url }}
+
+{% endblock %}

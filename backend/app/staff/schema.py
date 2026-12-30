@@ -226,6 +226,7 @@ class UsualPayouts(BaseModel):
 class PayoutToCheck(BaseModel):
     id: uuid.UUID
     shop: ShopName
+    simulated: bool
     # Pesewas: amount = sales - fees - refunds - held_back + released + left_over
     amount: int
     sales: int
@@ -248,6 +249,7 @@ class PayoutToCheck(BaseModel):
 class BusinessToCheck(BaseModel):
     """Its numbers are on the shop's page, where each visit is in the log"""
 
+    id: uuid.UUID  # of the papers
     shop: ShopName
     sent_at: datetime
 
@@ -352,6 +354,31 @@ class ToDo(BaseModel):
     waiting: list[ChangeView]
     # What they asked for themselves, newest first
     mine: list[ChangeView]
+    # Of the lines behind the bell. Send them back once the page shows them
+    ids: list[str] = []
+
+
+class BellLine(BaseModel):
+    """The same as a shop's NewsLine"""
+
+    id: str
+    # Shown until someone closes it
+    problem: bool = False
+    title: str
+    text: str = ""
+    path: str  # the page it opens
+    simulated: bool = False
+    shop: str | None = None  # its name is in the title
+    created_at: datetime
+    new: bool = False
+
+
+class Bell(BaseModel):
+    news: list[BellLine]
+
+
+class SeenIds(BaseModel):
+    ids: list[Annotated[str, Field(max_length=100)]] = Field(max_length=1000)
 
 
 class ShopState(BaseModel):
