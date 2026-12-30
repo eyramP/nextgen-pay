@@ -1,6 +1,8 @@
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
+from pydantic import AwareDatetime
 
 from backend.app.auth.deps import CurrentSession, CurrentUser, DbSession
 from backend.app.auth.schema import Message
@@ -15,6 +17,7 @@ from backend.app.notifications.schema import (
     Installation,
     KindChoice,
     NewsList,
+    NewsPage,
     NotificationConfig,
     Seen,
     Switch,
@@ -64,6 +67,16 @@ async def forget_device(
 async def get_news(user: CurrentUser, session: DbSession) -> NewsList:
     """Of all shops this person works in, as far as their role allows"""
     return await news.get_news(user.id, session)
+
+
+@router.get("/notifications/all")
+async def get_all_news(
+    user: CurrentUser,
+    session: DbSession,
+    before: AwareDatetime | None = None,
+    before_id: uuid.UUID | None = None,
+) -> NewsPage:
+    return await news.get_page(user.id, before, before_id, session)
 
 
 @router.post("/notifications/seen")

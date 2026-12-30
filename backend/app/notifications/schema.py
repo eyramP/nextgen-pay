@@ -61,5 +61,11 @@ class NewsList(BaseModel):
     news: list[NewsLine]
 
 
+class NewsPage(BaseModel):
+    news: list[NewsLine]
+    # Send the moment and id of the last line as "before" and "before_id"
+    more: bool
+
+
 class Seen(BaseModel):
     up_to: AwareDatetime

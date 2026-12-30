@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { ApiError, postSignedIn } from "@/lib/api";
 import { KINDS, type Kind, type KindChoice } from "@/lib/notifications";
 
-/** What one person hears about for one shop, on all their devices */
+/** What pops up for one person about one shop, on all their devices */
 export function KindSwitches({
   path,
   first,
@@ -42,7 +42,8 @@ export function KindSwitches({
     <fieldset>
       <legend className="mb-1 text-xl font-bold wrap-anywhere">{title}</legend>
       <p className="mb-3 text-muted-foreground">
-        For all your devices with notifications on.
+        Only on your phones and computers with notifications on. The list always
+        shows everything.
       </p>
       <ul className="divide-y border-y">
         {kinds.map(({ kind, on, always_on }) => (

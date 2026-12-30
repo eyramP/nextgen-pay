@@ -1,7 +1,5 @@
 "use client";
 
-import { cn } from "cn";
-import { Bell } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -48,14 +46,12 @@ export function LiveHome({
   merchant,
   canTakePayments,
   canManagePayouts,
-  canGetNotifications,
   firstPayout,
   first,
 }: {
   merchant: Me["merchants"][number];
   canTakePayments: boolean;
   canManagePayouts: boolean;
-  canGetNotifications: boolean;
   /** Null for those who don't see payouts */
   firstPayout: NextPayout | null;
   first: Home;
@@ -159,18 +155,6 @@ export function LiveHome({
           <p className="text-muted-foreground capitalize">{merchant.role}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {canGetNotifications && (
-            <Link
-              href="/dashboard/notifications"
-              className={cn(
-                buttonVariants({ variant: "outline" }),
-                "h-11 gap-2 px-4",
-              )}
-            >
-              <Bell aria-hidden="true" />
-              Notifications
-            </Link>
-          )}
           <SoundSwitch />
         </div>
       </div>

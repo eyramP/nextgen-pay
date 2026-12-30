@@ -392,6 +392,104 @@ async def test_one_from_before_payments_could_be_opened(ama, shop, db):
     assert (await told(ama))[0][1] == "/dashboard/payments"
 
 
+# The full list
+
+
+async def pages(who) -> list[list[dict]]:
+    """Every page, by asking for more after the last line each time"""
+    found, after = [], {}
+    while True:
+        r = await who.get(f"{API}/all", params=after)
+        assert r.status_code == 200, r.text
+        found.append(r.json()["news"])
+        if not r.json()["more"]:
+            return found
+        last = found[-1][-1]
+        after = {"before": last["created_at"], "before_id": last["id"]}
+
+
+async def test_everything_in_pages_newest_first(ama, shop, db):
+    await recorded(db, 60, shop)
+    found = await pages(ama)
+    assert [len(page) for page in found] == [25, 25, 10]
+    lines = [line for page in found for line in page]
+    assert lines == sorted(lines, key=lambda line: line["created_at"], reverse=True)
+    assert len({line["id"] for line in lines}) == 60
+
+
+async def test_exactly_one_page(ama, shop, db):
+    await recorded(db, 25, shop)
+    assert [len(page) for page in await pages(ama)] == [25]
+
+
+async def test_nothing_yet(ama, shop):
+    assert await pages(ama) == [[]]
+
+
+async def test_none_missed_or_twice_while_new_ones_arrive(ama, shop, db):
+    await recorded(db, 30, shop)
+    first = (await ama.get(f"{API}/all")).json()["news"]
+    await sale(ama, shop, db)
+    last = first[-1]
+    after = {"before": last["created_at"], "before_id": last["id"]}
+    rest = (await ama.get(f"{API}/all", params=after)).json()["news"]
+    assert len({line["id"] for line in first + rest}) == 30
+
+
+async def test_many_at_the_same_moment(ama, shop, db):
+    await recorded(db, 60, shop, created_at=utc_now() - timedelta(minutes=1))
+    lines = [line["id"] for page in await pages(ama) for line in page]
+    assert len(lines) == len(set(lines)) == 60
+
+
+async def test_problems_are_in_their_place_in_time(ama, shop, db):
+    problem = service.Event.REFUND_FAILED.value
+    await recorded(
+        db, 1, shop, event=problem, created_at=utc_now() - timedelta(hours=1)
+    )
+    await recorded(db, 3, shop)
+    [lines] = await pages(ama)
+    assert ["failed" in line["title"] for line in lines] == [False] * 3 + [True]
+    assert "failed" in (await news(ama))["news"][0]["title"]
+
+
+async def test_looking_through_the_list_does_not_clear_the_number(ama, shop, db):
+    await recorded(db, 3, shop)
+    [lines] = await pages(ama)
+    assert all(line["new"] for line in lines)
+    latest = await news(ama)
+    assert latest["new"] == 3
+    await see(ama, latest["up_to"])
+    [lines] = await pages(ama)
+    assert not any(line["new"] for line in lines)
+
+
+@pytest.mark.parametrize(
+    "role, count", [(MerchantRole.CASHIER, 1), (MerchantRole.DEVELOPER, 0)]
+)
+async def test_the_full_list_depends_on_the_role(ama, shop, db, role, count):
+    for event in (service.Event.PAYMENT_RECEIVED, service.Event.PAYOUT_FAILED):
+        await recorded(db, 1, shop, event=event.value)
+    await set_role(db, role)
+    [lines] = await pages(ama)
+    assert len(lines) == count
+
+
+async def test_the_full_list_has_nothing_of_another_shop(ama, shop, db, outbox):
+    await recorded(db, 1, shop)
+    await activated(outbox, "kofi@example.com")
+    kofi = await log_in(outbox, "kofi@example.com")
+    assert await pages(kofi) == [[]]
+    assert (await client().get(f"{API}/all")).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "after", [{"before": "yesterday"}, {"before_id": "1"}, {"before": "2026-01-01"}]
+)
+async def test_a_page_after_nonsense(ama, after):
+    assert (await ama.get(f"{API}/all", params=after)).status_code == 422
+
+
 # What was seen
 
 

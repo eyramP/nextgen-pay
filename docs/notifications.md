@@ -5,7 +5,7 @@ Optional. The app works without it.
 People can get a message on their phone or computer when a payment, payout or refund needs their
 attention, and customers can follow their own payment from its receipt. It goes through Google's
 Firebase, which is free for this. Without the settings below the buttons stay hidden and everything
-else works the same.
+else works the same, also the list behind the bell.
 
 Do this once, at https://console.firebase.google.com:
 
@@ -27,7 +27,8 @@ Do this once, at https://console.firebase.google.com:
 4. On the **Service accounts** tab, choose **Generate new private key**. It downloads a file. Copy its
    `client_email` to `FIREBASE_CLIENT_EMAIL`. Copy its `private_key` to `FIREBASE_PRIVATE_KEY`, with the
    double quotes, on one line, and with every `\n` in it. Then delete the file.
-5. Run `make build`, sign in at http://localhost:3000 and open **Notifications** on Home.
+5. Run `make build`, sign in at http://localhost:3000, press the bell, then **See all** and
+   **Settings**, and turn notifications on.
 
 The private key lets anyone send messages as you. Keep it only in `.envs/.env.local`: not in git, an
 email or a chat. If it gets out, delete it in the Google Cloud console, under the service account's

@@ -1,70 +1,50 @@
+import { cn } from "cn";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 
-import {
-  choicesPath,
-  CONFIG_PATH,
-  type KindChoice,
-  type NotificationConfig,
-} from "@/lib/notifications";
-import { getMe, hearsNews, signedInGet, type Me } from "@/lib/session";
+import { buttonVariants } from "@/components/ui/button";
+import { allNewsPath, SETTINGS_PAGE, type NewsPage } from "@/lib/news";
+import { getMe, hearsNews, signedInGet } from "@/lib/session";
 
 import { NoBusiness } from "../no-business";
-import { KindSwitches } from "./kind-switches";
-import { ThisDevice } from "./this-device";
+import { AllNews } from "./all-news";
 
 export const metadata: Metadata = { title: "Notifications" };
 
 export default function NotificationsPage() {
   return (
-    <div className="flex max-w-md flex-col gap-8">
+    <section className="flex max-w-2xl flex-col gap-5">
       <h1 className="text-3xl font-extrabold tracking-tight">Notifications</h1>
-      <Suspense fallback={<p role="status">Loading your choices…</p>}>
+      <Suspense fallback={<p role="status">Loading your notifications…</p>}>
         <Notifications />
       </Suspense>
-    </div>
+    </section>
   );
 }
 
 async function Notifications() {
-  const [{ id, merchants, email }, { firebase }] = await Promise.all([
-    getMe(),
-    signedInGet<NotificationConfig>(CONFIG_PATH),
-  ]);
+  const { merchants, email } = await getMe();
   if (!merchants.length) return <NoBusiness email={email} />;
-  if (!firebase) return <p>Notifications aren&apos;t switched on yet.</p>;
-  const shops = merchants.filter(hearsNews);
-  if (!shops.length) {
+  if (!merchants.some(hearsNews)) {
     return <p>There are no notifications for your role in this business.</p>;
   }
   return (
     <>
-      <ThisDevice user={id} keys={firebase} />
-      {shops.map((shop) => (
-        <Shop key={shop.merchant_id} shop={shop} named={shops.length > 1} />
-      ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted-foreground">From the last 90 days.</p>
+        <Link
+          href={SETTINGS_PAGE}
+          className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4")}
+        >
+          Settings
+        </Link>
+      </div>
+      <AllNews
+        // Starts over when someone joins or leaves a shop
+        key={merchants.map((m) => m.merchant_id).join()}
+        first={await signedInGet<NewsPage>(allNewsPath())}
+      />
     </>
-  );
-}
-
-async function Shop({
-  shop,
-  named,
-}: {
-  shop: Me["merchants"][number];
-  named: boolean;
-}) {
-  const path = choicesPath(shop.merchant_id);
-  const { kinds } = await signedInGet<{ kinds: KindChoice[] }>(path);
-  return (
-    <KindSwitches
-      path={path}
-      first={kinds}
-      title={
-        named
-          ? `What you hear about ${shop.business_name}`
-          : "What you hear about"
-      }
-    />
   );
 }

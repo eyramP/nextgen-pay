@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import ColumnElement, Row, and_, func, or_, true
+from sqlalchemy import ColumnElement, Row, and_, func, or_, true, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, delete, select
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -14,7 +14,7 @@ from backend.app.core.db import async_session
 from backend.app.core.money import cedis
 from backend.app.merchants.models import Merchant, MerchantMember, MerchantRole
 from backend.app.notifications.models import NewsItem, NewsSeen
-from backend.app.notifications.schema import NewsLine, NewsList
+from backend.app.notifications.schema import NewsLine, NewsList, NewsPage
 from backend.app.notifications.service import (
     NEWS,
     PROBLEMS,
@@ -24,6 +24,7 @@ from backend.app.notifications.service import (
 )
 
 LATEST = 10
+PAGE_SIZE = 25
 MOST_COUNTED = 100
 # Two that are saved at once can finish in the other order. After this long the earlier
 # one is there too, so seeing the later one never hides it
@@ -36,8 +37,7 @@ async def get_news(user_id: uuid.UUID, session: AsyncSession) -> NewsList:
     if not latest:
         return NewsList(new=0, up_to=None, news=[])
 
-    saved = await session.get(NewsSeen, user_id)
-    seen = saved.up_to if saved else datetime.min.replace(tzinfo=UTC)
+    seen = await _seen_until(user_id, session)
     unseen = col(NewsItem.created_at) > seen
     new = 0
     first: list[Row] = []
@@ -62,6 +62,33 @@ async def get_news(user_id: uuid.UUID, session: AsyncSession) -> NewsList:
     )
 
 
+async def get_page(
+    user_id: uuid.UUID,
+    before: datetime | None,
+    before_id: uuid.UUID | None,
+    session: AsyncSession,
+) -> NewsPage:
+    """Everything, only in order of time. Continues after the last line of the page
+    before, so nobody misses one or sees one twice while new ones arrive."""
+    older = []
+    if before and before_id:
+        older.append(
+            tuple_(col(NewsItem.created_at), col(NewsItem.id))
+            < tuple_(before, before_id)
+        )
+    rows = await _latest(user_id, session, *older, limit=PAGE_SIZE + 1)
+    seen = await _seen_until(user_id, session)
+    return NewsPage(
+        news=[_line(row, seen) for row in rows[:PAGE_SIZE]],
+        more=len(rows) > PAGE_SIZE,
+    )
+
+
+async def _seen_until(user_id: uuid.UUID, session: AsyncSession) -> datetime:
+    saved = await session.get(NewsSeen, user_id)
+    return saved.up_to if saved else datetime.min.replace(tzinfo=UTC)
+
+
 def _is_one_of(events: list[Event]) -> ColumnElement[bool]:
     return col(NewsItem.event).in_([event.value for event in events])
 
@@ -82,15 +109,18 @@ def _visible() -> ColumnElement[bool]:
 
 
 async def _latest(
-    user_id: uuid.UUID, session: AsyncSession, *only: ColumnElement[bool]
+    user_id: uuid.UUID,
+    session: AsyncSession,
+    *only: ColumnElement[bool],
+    limit: int = LATEST,
 ) -> list[Row]:
     shops = MerchantMember.user_id == user_id
     # Of each shop first, so a long history doesn't slow this down
     latest = (
         select(NewsItem)
         .where(_visible(), *only)
-        .order_by(col(NewsItem.created_at).desc())
-        .limit(LATEST)
+        .order_by(col(NewsItem.created_at).desc(), col(NewsItem.id).desc())
+        .limit(limit)
         .correlate(MerchantMember)
         .lateral()
     )
@@ -105,8 +135,8 @@ async def _latest(
         .join(Merchant, col(Merchant.id) == col(MerchantMember.merchant_id))
         .join(latest, true())
         .where(shops)
-        .order_by(latest.c.created_at.desc())
-        .limit(LATEST)
+        .order_by(latest.c.created_at.desc(), latest.c.id.desc())
+        .limit(limit)
     )
     return list(rows.all())
 

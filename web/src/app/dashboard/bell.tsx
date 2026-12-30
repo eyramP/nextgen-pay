@@ -4,18 +4,20 @@ import { Popover } from "@base-ui/react/popover";
 import { cn } from "cn";
 import { Bell as BellIcon } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   countText,
   getNews,
   seeNews,
+  NEWS_PAGE,
+  theList,
   type News,
-  type NewsLine,
 } from "@/lib/news";
-import { shortDateAndTime } from "@/lib/time";
 import { usePolling } from "@/lib/use-polling";
+
+import { NewsRow } from "./news-row";
 
 const CHECK_EVERY_MS = 10_000;
 const NOTHING: ReadonlySet<string> = new Set();
@@ -54,7 +56,7 @@ export function Bell({ first }: { first: News | null }) {
       if (seen !== timesSeen.current) return;
       show(latest);
       setFailed(false);
-      if (isOpen.current) await see(latest);
+      if (isOpen.current || theList.isShown()) await see(latest);
     } catch {
       setFailed(true);
     }
@@ -70,6 +72,8 @@ export function Bell({ first }: { first: News | null }) {
     saving.current = true;
     timesSeen.current++;
     try {
+      // First, because after this they no longer count as new
+      await theList.refresh();
       show(await seeNews(up_to));
     } catch {
       // The next check brings the number back, or tries again while it is open
@@ -79,6 +83,13 @@ export function Bell({ first }: { first: News | null }) {
   }
 
   usePolling(check, CHECK_EVERY_MS);
+
+  // The full list shows them all, so that clears the number too
+  const listIsShown = useEffectEvent(() => {
+    if (news) void see(news);
+    void check();
+  });
+  useEffect(() => theList.whenShown(() => listIsShown()), []);
 
   function change(open: boolean) {
     isOpen.current = open;
@@ -117,7 +128,7 @@ export function Bell({ first }: { first: News | null }) {
           collisionAvoidance={{ side: "none", fallbackAxisSide: "none" }}
           className="z-20"
         >
-          <Popover.Popup className="flex max-h-(--available-height) w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-lg outline-none">
+          <Popover.Popup className="flex max-h-(--available-height) w-[min(24rem,calc(100vw-1.5rem))] flex-col scroll-pb-12 overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-lg outline-none">
             <Popover.Title className="px-4 pt-4 pb-2 text-xl font-bold">
               Notifications
             </Popover.Title>
@@ -131,7 +142,7 @@ export function Bell({ first }: { first: News | null }) {
             {!!news?.news.length && (
               <ul className="divide-y pb-1">
                 {news.news.map((line) => (
-                  <Line
+                  <NewsRow
                     key={line.id}
                     line={line}
                     fresh={fresh.has(line.id)}
@@ -140,6 +151,16 @@ export function Bell({ first }: { first: News | null }) {
                 ))}
               </ul>
             )}
+            <Link
+              href={NEWS_PAGE}
+              onClick={() => change(false)}
+              className={cn(
+                buttonVariants({ variant: "ghost" }),
+                "sticky bottom-0 h-12 shrink-0 rounded-none border-0 border-t border-border bg-popover font-bold focus-visible:ring-inset",
+              )}
+            >
+              See all
+            </Link>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -166,44 +187,5 @@ function Problem({ again }: { again: () => Promise<void> }) {
         {busy ? "One moment…" : "Try again"}
       </Button>
     </div>
-  );
-}
-
-function Line({
-  line,
-  fresh,
-  close,
-}: {
-  line: NewsLine;
-  fresh: boolean;
-  close: () => void;
-}) {
-  const about = [
-    shortDateAndTime(line.created_at),
-    line.shop,
-    line.simulated && "Simulated",
-  ].filter(Boolean);
-  return (
-    <li>
-      <Link
-        href={line.path}
-        onClick={close}
-        className={cn(
-          "flex min-h-14 items-center gap-3 px-4 py-3 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset dark:hover:bg-teal-700",
-          fresh && "bg-accent text-accent-foreground dark:bg-teal-700",
-        )}
-      >
-        <span className="min-w-0 grow">
-          <span className={cn("block", fresh ? "font-bold" : "font-medium")}>
-            {line.title}
-          </span>
-          {line.text && <span className="block text-sm">{line.text}</span>}
-          <span className="block text-sm text-muted-foreground wrap-anywhere">
-            {about.join(" · ")}
-          </span>
-        </span>
-        {fresh && <span className="shrink-0 text-sm font-bold">New</span>}
-      </Link>
-    </li>
   );
 }
