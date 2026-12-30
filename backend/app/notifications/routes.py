@@ -8,13 +8,15 @@ from backend.app.core.config import settings
 from backend.app.merchants.deps import require_permission
 from backend.app.merchants.models import MerchantMember
 from backend.app.merchants.permissions import Permission
-from backend.app.notifications import service
+from backend.app.notifications import news, service
 from backend.app.notifications.schema import (
     Choices,
     FirebaseConfig,
     Installation,
     KindChoice,
+    NewsList,
     NotificationConfig,
+    Seen,
     Switch,
 )
 
@@ -58,6 +60,18 @@ async def forget_device(
     return Message(message="Notifications are off on this device")
 
 
+@router.get("/notifications")
+async def get_news(user: CurrentUser, session: DbSession) -> NewsList:
+    """Of all shops this person works in, as far as their role allows"""
+    return await news.get_news(user.id, session)
+
+
+@router.post("/notifications/seen")
+async def see_news(data: Seen, user: CurrentUser, session: DbSession) -> NewsList:
+    await news.see(user.id, data.up_to, session)
+    return await news.get_news(user.id, session)
+
+
 async def _choices(member: MerchantMember, session: DbSession) -> Choices:
     off = await service.switched_off(member, session)
     return Choices(
@@ -65,7 +79,7 @@ async def _choices(member: MerchantMember, session: DbSession) -> Choices:
             KindChoice(
                 kind=kind, on=kind not in off, always_on=kind in service.ALWAYS_ON
             )
-            for kind in service.kinds_for(member)
+            for kind in service.kinds_for(member.role)
         ]
     )
 

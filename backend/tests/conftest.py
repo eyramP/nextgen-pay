@@ -13,6 +13,7 @@ os.environ["SUPPORT_EMAIL"] = "help@example.com"
 import json
 import re
 from dataclasses import dataclass
+from datetime import timedelta
 
 import httpx
 import pytest
@@ -27,7 +28,7 @@ from backend.app.core.db import async_session, engine
 from backend.app.core.emails import messages
 from backend.app.core.rate_limit import redis_client
 from backend.app.main import app
-from backend.app.notifications import firebase, service
+from backend.app.notifications import firebase, news, service
 from backend.app.notifications.tasks import send_notification_task
 
 PASSWORD = "correct-horse-1"
@@ -83,6 +84,12 @@ class Email:
 def no_hold(monkeypatch):
     """Nothing is held for new shops, except in test_holds.py"""
     monkeypatch.setattr(settings, "HOLD_PERCENT", 0)
+
+
+@pytest.fixture(autouse=True)
+def no_wait(monkeypatch):
+    """What happened is in the list at once, except where a test says otherwise"""
+    monkeypatch.setattr(news, "SETTLES", timedelta(0))
 
 
 @pytest.fixture(autouse=True)

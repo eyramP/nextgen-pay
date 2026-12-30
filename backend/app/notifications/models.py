@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 from enum import Enum
 
+from sqlalchemy import BigInteger, Index, UniqueConstraint
 from sqlalchemy.dialects import postgresql as pg
 from sqlmodel import Column, Field, SQLModel
 
@@ -16,6 +17,43 @@ class Kind(str, Enum):
     PAYOUT_PROBLEM = "payout_problem"  # failed, or waiting for a check
     ACCOUNT_CHANGED = "account_changed"
     REFUND_FAILED = "refund_failed"
+
+
+class NewsItem(SQLModel, table=True):
+    """Something that happened in a shop, for the list behind the bell.
+
+    One for the whole team. Who sees it is decided when it is read.
+    """
+
+    __table_args__ = (
+        # However often a provider repeats itself
+        UniqueConstraint("event", "about"),
+        Index("ix_newsitem_merchant_id_created_at", "merchant_id", "created_at"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    merchant_id: uuid.UUID = Field(foreign_key="merchant.id", ondelete="CASCADE")
+    # An Event of the service. Its text is made when it is read
+    event: str = Field(max_length=32)
+    # The payment, for example
+    about: uuid.UUID
+    amount: int = Field(sa_type=BigInteger)  # pesewas
+    simulated: bool
+    created_at: datetime = Field(
+        default_factory=utc_now,
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False, index=True),
+    )
+
+
+class NewsSeen(SQLModel, table=True):
+    """Up to when a person has seen the list, whichever device they used"""
+
+    user_id: uuid.UUID = Field(
+        foreign_key="user.id", primary_key=True, ondelete="CASCADE"
+    )
+    up_to: datetime = Field(
+        sa_column=Column(pg.TIMESTAMP(timezone=True), nullable=False)
+    )
 
 
 class Device(SQLModel, table=True):

@@ -26,7 +26,7 @@ from backend.app.core.money import percentage_fee
 from backend.app.core.rate_limit import limit_checkouts, limit_prompts
 from backend.app.ledger import service as ledger
 from backend.app.merchants.service import lock_merchant
-from backend.app.notifications.service import Event, notify
+from backend.app.notifications.service import Event, notify, record_news
 from backend.app.payments.limits import check_limits
 from backend.app.payments.models import (
     FailureReason,
@@ -185,6 +185,14 @@ async def apply_result(
             )
             if payment.request_id:
                 await _report_paid_twice(payment, session)
+            await record_news(
+                Event.PAYMENT_RECEIVED,
+                payment.merchant_id,
+                payment.id,
+                payment.amount,
+                session,
+                simulated=payment.provider == SIMULATOR,
+            )
     elif result.status == ChargeStatus.FAILED:
         if payment.status == PaymentStatus.PENDING:
             _fail(payment, result.reason or FailureReason.DECLINED)

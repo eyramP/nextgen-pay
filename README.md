@@ -67,7 +67,7 @@ its `service.py`.
 | `backend/app/payments` | Payments, requests and refunds, and the simulated networks and card company |
 | `backend/app/payouts` | Sending shops their money, and the simulated companies that do it |
 | `backend/app/moneycheck` | The daily check that providers hold as much as the ledger says |
-| `backend/app/notifications` | Messages on people's devices |
+| `backend/app/notifications` | The list behind the bell, and messages on people's devices |
 | `backend/app/staff` | Access for our own staff |
 | `backend/app/core` | Settings, database, email, limits and background tasks |
 | `web` | The web app: dashboard, checkout and receipts |

@@ -72,6 +72,11 @@ celery_app.conf.beat_schedule = {
         "schedule": 3600.0,
         "options": {"expires": 3600},
     },
+    "forget-old-news": {
+        "task": "forget_old_news",
+        "schedule": 3600.0,
+        "options": {"expires": 3600},
+    },
 }
 
 # Task arguments hold OTPs and ID images, so keep them out of events and Flower

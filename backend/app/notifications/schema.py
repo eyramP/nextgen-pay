@@ -1,4 +1,6 @@
-from pydantic import BaseModel, Field
+import uuid
+
+from pydantic import AwareDatetime, BaseModel, Field
 
 from backend.app.notifications.models import Kind
 
@@ -39,3 +41,25 @@ class Choices(BaseModel):
 class Switch(BaseModel):
     kind: Kind
     on: bool
+
+
+class NewsLine(BaseModel):
+    id: uuid.UUID
+    title: str
+    text: str
+    path: str  # the page it opens
+    simulated: bool
+    shop: str | None  # its name, for someone in more than one
+    created_at: AwareDatetime
+    new: bool
+
+
+class NewsList(BaseModel):
+    new: int  # stops at 100
+    # Send this back once these were seen
+    up_to: AwareDatetime | None
+    news: list[NewsLine]
+
+
+class Seen(BaseModel):
+    up_to: AwareDatetime

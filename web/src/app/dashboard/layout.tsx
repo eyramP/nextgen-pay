@@ -3,8 +3,10 @@ import { Suspense } from "react";
 
 import { SimulatedBanner } from "@/components/simulated-banner";
 import { SITE_NAME } from "@/lib/config";
-import { canSeePayouts, getMe } from "@/lib/session";
+import { NEWS_PATH, type News } from "@/lib/news";
+import { canSeePayouts, getMe, hearsNews, signedInGet } from "@/lib/session";
 
+import { Bell } from "./bell";
 import { KeepNotifications } from "./keep-notifications";
 import { Menu } from "./menu";
 import { SignOutButton } from "./sign-out-button";
@@ -23,7 +25,12 @@ export default function DashboardLayout({
           <Suspense fallback={<Menu />}>
             <MyMenu />
           </Suspense>
-          <SignOutButton />
+          <div className="flex items-center gap-2">
+            <Suspense>
+              <MyBell />
+            </Suspense>
+            <SignOutButton />
+          </div>
         </header>
         <main>{children}</main>
       </div>
@@ -48,4 +55,21 @@ async function MyMenu() {
       {user && <KeepNotifications user={user} />}
     </>
   );
+}
+
+async function MyBell() {
+  try {
+    if (!(await getMe()).merchants.some(hearsNews)) return null;
+  } catch (e) {
+    unstable_rethrow(e);
+    return null; // as in the menu
+  }
+  let news: News | null = null;
+  try {
+    news = await signedInGet<News>(NEWS_PATH);
+  } catch (e) {
+    unstable_rethrow(e);
+    // The bell says so and tries again
+  }
+  return <Bell first={news} />;
 }

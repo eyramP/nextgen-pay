@@ -1,8 +1,8 @@
-"""Telling a shop's team, or a customer, what happened on the devices where they asked
-for it.
+"""Telling a shop's team, or a customer, what happened: on the devices where they asked
+for it, and for the team also in the app (see news.py).
 
-It comes on top of the app and the emails. A message that isn't sent changes nothing
-else, so nothing here raises after money has moved.
+A message to a device comes on top of the app and the emails. One that isn't sent changes
+nothing else, so sending never raises after money has moved.
 """
 
 import uuid
@@ -23,7 +23,13 @@ from backend.app.core.money import cedis
 from backend.app.merchants.models import MerchantMember, MerchantRole
 from backend.app.merchants.permissions import ROLE_PERMISSIONS, Permission
 from backend.app.notifications import firebase
-from backend.app.notifications.models import Device, Follower, Kind, SwitchedOff
+from backend.app.notifications.models import (
+    Device,
+    Follower,
+    Kind,
+    NewsItem,
+    SwitchedOff,
+)
 
 logger = get_logger()
 
@@ -122,6 +128,32 @@ def switched_on() -> bool:
     )
 
 
+async def record_news(
+    event: Event,
+    merchant_id: uuid.UUID,
+    about: uuid.UUID,
+    amount: int,
+    session: AsyncSession,
+    *,
+    simulated: bool,
+) -> None:
+    """For the list in the app. The caller commits it with the change itself, and calls
+    this last, because the list expects it to be there within a moment."""
+    await session.exec(
+        insert(NewsItem)
+        .values(
+            id=uuid.uuid4(),
+            merchant_id=merchant_id,
+            event=event.value,
+            about=about,
+            amount=amount,
+            simulated=simulated,
+            created_at=utc_now(),
+        )
+        .on_conflict_do_nothing(index_elements=["event", "about"])
+    )
+
+
 def notify(
     event: Event,
     to: uuid.UUID,
@@ -200,7 +232,7 @@ async def _listeners(
     kind: Kind, merchant_id: uuid.UUID, session: AsyncSession
 ) -> list[str]:
     """Devices of people who may hear this now, and want to"""
-    roles = [r for r in MerchantRole if AUDIENCE[kind] in ROLE_PERMISSIONS[r]]
+    roles = [role for role in MerchantRole if kind in kinds_for(role)]
     query = (
         select(Device.installation_id)
         .join(MerchantMember, col(MerchantMember.user_id) == col(Device.user_id))
@@ -329,8 +361,8 @@ async def forget_followers(finished: Select, session: AsyncSession) -> None:
     await session.commit()
 
 
-def kinds_for(member: MerchantMember) -> list[Kind]:
-    allowed = ROLE_PERMISSIONS[member.role]
+def kinds_for(role: MerchantRole) -> list[Kind]:
+    allowed = ROLE_PERMISSIONS[role]
     return [kind for kind, needed in AUDIENCE.items() if needed in allowed]
 
 
@@ -347,7 +379,7 @@ async def switched_off(member: MerchantMember, session: AsyncSession) -> set[Kin
 async def switch(
     member: MerchantMember, kind: Kind, on: bool, session: AsyncSession
 ) -> None:
-    if kind not in kinds_for(member):
+    if kind not in kinds_for(member.role):
         raise api_error(
             403, "Your role does not allow this", "Ask the owner of the business"
         )

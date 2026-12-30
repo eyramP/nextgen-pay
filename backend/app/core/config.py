@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     FIREBASE_VAPID_KEY: str = ""
     FIREBASE_CLIENT_EMAIL: str = ""
     FIREBASE_PRIVATE_KEY: str = Field(default="", repr=False)
+    # How long the list of notifications in the app goes back
+    KEEP_NEWS_DAYS: int = 90
 
     MAX_FILE_SIZE: int = 5 * 1024 * 1024
     MAX_DIMENSION: int = 4096
