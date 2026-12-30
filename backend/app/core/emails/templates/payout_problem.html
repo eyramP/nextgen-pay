@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %} {% if failed %}A payout didn't go through{% else %}A payout is waiting for a check{% endif %} {% endblock %}
+
+{% block header %} {% if failed %}A payout didn't go through{% else %}A payout is waiting for a check{% endif %} {% endblock %}
+
+{% block content %}
+<p>Hello,</p>
+
+<p>The payout of <strong>{{ amount }}</strong> from {{ business_name }} to {{ account }} {% if failed %}didn't go through{% else %}hasn't been sent yet{% endif %}.</p>
+
+<p>{{ reason }}</p>
+
+<p>{{ what_next }}</p>
+
+<p><a href="{{ payouts_url }}">See your payouts</a></p>
+
+{% if simulated %}<p>Simulated payout. No real money moved.</p>{% endif %}
+
+{% endblock %}

@@ -1,15 +1,14 @@
 import asyncio
 from logging.config import fileConfig
 
+from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
-
-from alembic import context
+from sqlmodel import SQLModel
 
 from backend.app.core.config import settings
 from backend.app.core.model_registry import load_models
-from sqlmodel import SQLModel
 
 load_models()
 

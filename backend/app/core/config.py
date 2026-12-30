@@ -1,24 +1,35 @@
 from typing import Literal
 
 import cloudinary
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import Literal
+
+# Easier values for development. Used only when ENVIRONMENT is "local"
+LOCAL_DEFAULTS = {
+    "LOCKOUT_DURATION_MINUTES": 2,
+    "COOKIE_SECURE": False,
+    # The local web app sends every request from one address
+    "AUTH_ATTEMPTS_PER_IP": 300,
+    # So one test number can be used again and again
+    "PROMPTS_PER_PHONE": 100,
+    "CHECKOUTS_PER_VISITOR": 300,
+    "FOLLOWS_PER_VISITOR": 300,
+    "NAME_CHECKS_PER_PERSON": 100,
+    "PAYOUT_CODES_PER_PERSON": 100,
+}
 
 
 class Settings(BaseSettings):
-    # TODO: change to production when time comes
     ENVIRONMENT: Literal["local", "staging", "production"] = "local"
 
     model_config = SettingsConfigDict(
         env_file="../../.envs/.env.production", env_ignore_empty=True, extra="ignore"
     )
-    API_V1_STR: str = ""
-    PROJECT_NAME: str = ""
-    PROJECT_DESCRIPTION: str = ""
-    SITE_NAME: str = ""
+    API_V1_STR: str = "/api/v1"
+    # The product name, used everywhere it appears
+    SITE_NAME: str = "NextGen Pay"
     DATABASE_URL: str = ""
     MAIL_FROM: str = ""
-    MAIL_FROM_NAME: str = ""
     MAILGUN_SMTP_SERVER: str = "smtp.mailgun.org"
     MAILGUN_SMTP_PORT: int = 587
     MAILGUN_SMTP_USERNAME: str = ""
@@ -35,44 +46,80 @@ class Settings(BaseSettings):
     RABBITMQ_HOST: str = "rabbitmq"
     RABBITMQ_PORT: int = 5672
     RABBITMQ_USER: str = "guest"
-    RABBITMQ_PASSWORD: str = "guest"
+    RABBITMQ_PASSWORD: str = "guest"  # noqa: S105
 
-    OTP_EXPIRATION_MINUTES: int = 2 if ENVIRONMENT == "local" else 5
+    OTP_EXPIRATION_MINUTES: int = 5
     LOGIN_ATTEMPTS: int = 3
-    LOCKOUT_DURATION_MINUTES: int = 2 if ENVIRONMENT == "local" else 5
-    ACTIVATION_TOKEN_EXPIRATION_MINUTES: int = 2 if ENVIRONMENT == "local" else 5
-    API_BASE_URL: str = ""
+    LOCKOUT_DURATION_MINUTES: int = 5
+    ACTIVATION_TOKEN_EXPIRATION_MINUTES: int = 24 * 60
+    # Where people open the web app. Links in emails start with this
+    WEB_BASE_URL: str = "http://localhost:3000"
     SUPPORT_EMAIL: str = ""
-    JWT_SECRET_KEY: str = ""
+    JWT_SECRET_KEY: str = Field(min_length=32)
     JWT_ALGORITHM: str = "HS256"
-    JWT_ACCESS_TOKEN_EXPIRATION_MINUTES: int = 30 if ENVIRONMENT == "local" else 15
+    JWT_ACCESS_TOKEN_EXPIRATION_MINUTES: int = 15
     JWT_REFRESH_TOKEN_EXPIRATION_DAYS: int = 30
-    COOKIE_SECURE: bool = False if ENVIRONMENT == "local" else True
+    COOKIE_SECURE: bool = True
     COOKIE_ACCESS_NAME: str = "access_token"
     COOKIE_REFRESH_NAME: str = "refresh_token"
-    COOKIE_LOGGED_IN_NAME: str = "logged_in"
-
-    COOKIE_HTTP_ONLY: bool = True
-    COOKIE_SAMESITE: str = "lax"
+    COOKIE_SAMESITE: Literal["lax", "strict"] = "lax"
     COOKIE_PATH: str = "/"
-    SIGNING_KEY: str = ""
-    PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES: int = 3 if ENVIRONMENT == "local" else 5
+    SIGNING_KEY: str = Field(min_length=32)
+    PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES: int = 30
 
     CLOUDINARY_CLOUD_NAME: str = ""
     CLOUDINARY_API_KEY: str = ""
     CLOUDINARY_API_SECRET: str = ""
 
-    ALLOWED_MIME_TYPES: list[str] = ["image/jpeg", "image/png", "image/jpg"]
+    # Push notifications. Without all of these they are not offered. See docs/notifications.md
+    FIREBASE_PROJECT_ID: str = ""
+    FIREBASE_API_KEY: str = ""
+    FIREBASE_APP_ID: str = ""
+    FIREBASE_SENDER_ID: str = ""
+    FIREBASE_VAPID_KEY: str = ""
+    FIREBASE_CLIENT_EMAIL: str = ""
+    FIREBASE_PRIVATE_KEY: str = Field(default="", repr=False)
+
     MAX_FILE_SIZE: int = 5 * 1024 * 1024
     MAX_DIMENSION: int = 4096
 
-    BANK_CODE: str = ""
-    BANK_BRANCH_CODE: str = ""
-    CURRENCY_CODE_USD: str = "01"
-    CURRENCY_CODE_EUR: str = "02"
-    CURRENCY_CODE_GBP: str = "03"
-    CURRENCY_CODE_GHS: str = "04"
-    MAX_BANK_ACCOUNTS: int = 3
+    # Sign-in attempts allowed from one address, across all accounts
+    AUTH_ATTEMPTS_PER_IP: int = 30
+    AUTH_IP_WINDOW_MINUTES: int = 15
+    # Payment prompts one phone number can get, from all merchants together
+    PROMPTS_PER_PHONE: int = 5
+    PROMPT_WINDOW_MINUTES: int = 10
+    # Payments one address can start at one shop
+    CHECKOUTS_PER_VISITOR: int = 20
+    CHECKOUT_WINDOW_MINUTES: int = 10
+    # Times one address can ask to hear about payments at one shop
+    FOLLOWS_PER_VISITOR: int = 20
+    # Account holders' names one person can look up, and codes they can ask for
+    NAME_CHECKS_PER_PERSON: int = 10
+    PAYOUT_CODES_PER_PERSON: int = 5
+    PAYOUT_ACCOUNT_WINDOW_MINUTES: int = 60
+    # When payouts go out, in Ghana time, and the least that is sent, in pesewas
+    PAYOUT_HOUR: int = 7
+    SMALLEST_PAYOUT: int = 10_00
+    # From when providers are asked each day how much they hold. An hour before payouts
+    MONEY_CHECK_HOUR: int = 6
+    # Larger payouts wait until one of our staff has checked them
+    CHECK_PAYOUTS_ABOVE: int = 20_000_00
+    # In a new shop's first days this share of each payment is held for a while, in case
+    # customers want their money back
+    HOLD_PERCENT: int = 10
+    HOLD_NEW_SHOP_DAYS: int = 30
+    HOLD_DAYS: int = 7
+    # How long a link to a private document works
+    PRIVATE_IMAGE_LINK_MINUTES: int = 5
+
+    @model_validator(mode="after")
+    def use_local_defaults(self) -> "Settings":
+        if self.ENVIRONMENT == "local":
+            for name, value in LOCAL_DEFAULTS.items():
+                if name not in self.model_fields_set:
+                    setattr(self, name, value)
+        return self
 
 
 

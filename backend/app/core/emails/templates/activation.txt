@@ -11,6 +11,6 @@ Thank you for registering with us. Please click the button below to activate you
 
 Note: if you cannot click the link, please copy and paste it into your browser.
 
-This link will expire in {{ expiry_time }} minutes.
+This link will expire in {{ expiry_hours }} hours.
 
 {% endblock %}

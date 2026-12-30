@@ -1,0 +1,18 @@
+{% extends "base.txt" %}
+
+{% block header %} {% if failed %}A payout didn't go through{% else %}A payout is waiting for a check{% endif %} {% endblock %}
+
+{% block content %}
+Hello,
+
+{% if failed %}The payout of {{ amount }} from {{ business_name }} to {{ account }} didn't go through.{% else %}The payout of {{ amount }} from {{ business_name }} to {{ account }} hasn't been sent yet.{% endif %}
+
+{{ reason }}
+
+{{ what_next }}
+
+See your payouts: {{ payouts_url }}
+{% if simulated %}
+Simulated payout. No real money moved.
+{% endif %}
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.txt" %}
+
+{% block header %} You already have an account {% endblock %}
+
+{% block content %}
+Hello,
+
+Someone tried to sign up to {{ site_name }} with this email address, but it already has an account.
+
+If this was you, sign in: {{ login_url }}
+Or reset your password: {{ reset_url }}
+
+If it wasn't you, you don't need to do anything.
+{% endblock %}

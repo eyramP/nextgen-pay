@@ -1,0 +1,16 @@
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+
+[tool.ruff]
+extend-exclude = ["venv", "web"]
+
+[tool.ruff.lint]
+extend-select = ["I", "B", "ASYNC", "S"]
+# B904 and B008: how FastAPI errors and defaults are written here
+ignore = ["B904", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/tests/*" = ["S"]

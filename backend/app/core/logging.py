@@ -1,5 +1,7 @@
 import os
+
 from loguru import logger
+
 from backend.app.core.config import settings
 
 logger.remove()
@@ -31,7 +33,7 @@ logger.add(
     retention="30 days",
     compression="zip",
     backtrace=True,
-    diagnose=True
+    diagnose=settings.ENVIRONMENT == "local"  # prints variable values
 )
 
 

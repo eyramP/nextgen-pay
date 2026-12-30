@@ -1,0 +1,124 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Dark mode follows the phone or computer setting */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+@theme inline {
+  --color-teal-*: initial;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-bricolage);
+  --font-heading: var(--font-sans);
+  --color-teal-50: #f0f6f6;
+  --color-teal-100: #dfecec;
+  --color-teal-200: #bad6d6;
+  --color-teal-300: #8ebbbb;
+  --color-teal-400: #5d9e9e;
+  --color-teal-500: #297f7f;
+  --color-teal-600: #096c6c;
+  --color-teal-700: #075656;
+  --color-teal-800: #054141;
+  --color-teal-900: #032929;
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* The palette is teal-600 (#096c6c) and white. The lighter shades are teal-600 mixed
+   with white, the darker ones mixed with black. Text on white needs 500 or darker. */
+:root {
+  color-scheme: light dark;
+  --background: #ffffff;
+  --foreground: #096c6c;
+  --card: #dfecec;
+  --card-foreground: #096c6c;
+  --popover: #ffffff;
+  --popover-foreground: #096c6c;
+  --primary: #096c6c;
+  --primary-foreground: #ffffff;
+  --secondary: #dfecec;
+  --secondary-foreground: #096c6c;
+  --muted: #f0f6f6;
+  --muted-foreground: #436464;
+  --accent: #dfecec;
+  --accent-foreground: #096c6c;
+  --destructive: #a3172f;
+  --border: #bad6d6;
+  --input: #096c6c;
+  --ring: #096c6c;
+  --radius: 0.25rem;
+}
+
+/* Paper is always white */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --background: #032929;
+    --foreground: #ffffff;
+    --card: #054141;
+    --card-foreground: #ffffff;
+    --popover: #054141;
+    --popover-foreground: #ffffff;
+    --primary: #ffffff;
+    --primary-foreground: #096c6c;
+    --secondary: #054141;
+    --secondary-foreground: #ffffff;
+    --muted: #054141;
+    --muted-foreground: #bad6d6;
+    --accent: #054141;
+    --accent-foreground: #ffffff;
+    --destructive: #ffb0bb;
+    --border: #075656;
+    --input: #5d9e9e;
+    --ring: #ffffff;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  h1,
+  h2 {
+    @apply font-heading;
+  }
+}
+
+/* A payment that just arrived. Colour only, so it needs no reduced version */
+@theme {
+  --animate-just-paid: just-paid 4s ease-out;
+
+  @keyframes just-paid {
+    from,
+    40% {
+      background-color: var(--secondary);
+    }
+  }
+}

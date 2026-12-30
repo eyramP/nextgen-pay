@@ -1,39 +1,53 @@
+COMPOSE = docker compose -f local.yml
+
+.PHONY: build phone down logs test lint migrations migrate db ledger payday holidays staff
+
+# Start everything: http://localhost:3000, emails at http://localhost:8025
+# The web container goes first, or it would keep its old packages
 build:
-	docker compose -f local.yml up --build -d --remove-orphans
+	$(COMPOSE) rm --stop --force --volumes web
+	$(COMPOSE) up --build -d --remove-orphans
+
+# Try it on a phone on the same Wi-Fi. If it finds the wrong address: make phone ip=192.168.1.20
+phone:
+	./phone.sh $(ip)
 
 down:
-	docker compose -f local.yml down
+	$(COMPOSE) down
 
-down-v:
-	docker compose -f local.yml down -v
+logs:
+	$(COMPOSE) logs -f api celeryworker web
 
-connect_db:
-	docker compose -f local.yml exec postgres psql -U eyram -d nextgen
+# Uses its own throwaway database. Needs: pip install -r backend/requirements-dev.txt
+test:
+	backend/tests/run.sh $(args)
 
-logs_api:
-	docker compose -f local.yml logs api
+lint:
+	venv/bin/ruff check backend migrations
+	cd web && npm run lint && npm run typecheck
 
-alembin_upgrade:
-	docker compose -f local.yml exec -it api alembic upgrade head
-
-nextgen-config:
-	docker compose -f local.yml config
-
-.PHONY: migrations migrate connect_db
+# make migrations name="add payments"
 migrations:
-	docker compose -f local.yml exec -it api alembic revision --autogenerate -m "$(name)"
+	$(COMPOSE) run --rm migrate alembic revision --autogenerate -m "$(name)"
 
 migrate:
-	docker compose -f local.yml exec -it api alembic upgrade head
+	$(COMPOSE) run --rm migrate
 
-history:
-	docker compose -f local.yml exec -it api alembic history
+db:
+	$(COMPOSE) exec postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
-current-migration:
-	docker compose -f local.yml exec -it api alembic current
+# Money held, owed and earned, and whether it balances
+ledger:
+	$(COMPOSE) exec api python -m backend.app.scripts.show_ledger
 
-downgrade:
-	docker compose -f local.yml exec -it api alembic downgrade $(version)
+# For demos: send the next payouts at once, with today's money too
+payday:
+	$(COMPOSE) exec api python -m backend.app.scripts.pay_now
 
-inspect-network:
-	docker network inspect nextgen_local_nw
+# Days without payouts. make holidays args="add 2027-03-10 Shaqq Day", or "remove 2027-03-10"
+holidays:
+	$(COMPOSE) exec api python -m backend.app.scripts.holidays $(args)
+
+# make staff args="ama@example.com support Ama Mensah"
+staff:
+	$(COMPOSE) exec api python -m backend.app.scripts.add_staff $(args)

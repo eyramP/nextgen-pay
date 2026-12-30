@@ -31,8 +31,9 @@ def send_email_task(
             multipart_subtype=MultipartSubtypeEnum.alternative,
         )
         asyncio.run(fastamail.send_message(message))
-        logger.info(f"Email successfully sent to {recipients} with subject {subject}")
+        logger.info(f"Email successfully sent to {len(recipients)} recipient(s): {subject}")
         return True
     except Exception as e:
-        logger.error(f"Failed to send email to {recipients}: Error: {str(e)}")
-        return False
+        logger.error(f"Failed to send email: {type(e).__name__}")
+        # Raising lets autoretry_for send it again
+        raise

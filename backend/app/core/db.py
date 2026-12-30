@@ -20,31 +20,16 @@ engine = create_async_engine(
     max_overflow=10,
     pool_timeout=30,
     pool_recycle=1800,
+    hide_parameters=True,  # keeps personal data out of error logs
 )
 
 async_session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
 
 
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
-    session = async_session()
-    try:
+    # Closing the session rolls back anything that was not committed
+    async with async_session() as session:
         yield session
-    except Exception as e:
-        logger.error(f"Database session error: {e}")
-        if session:
-            try:
-                await session.rollback()
-                logger.info("successfully rolled back session after error")
-            except Exception as rollback_error:
-                logger.error(f"Error during session rollback: {rollback_error}")
-        raise
-    finally:
-        if session:
-            try:
-                await session.close()
-                logger.debug("Database session closed successfully")
-            except Exception as close_error:
-                logger.error(f"Error closing database session: {close_error}")
 
 
 async def init_db() -> None:

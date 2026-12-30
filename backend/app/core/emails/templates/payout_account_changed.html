@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %} Your payout account is changing {% endblock %}
+
+{% block header %} Your payout account is changing {% endblock %}
+
+{% block content %}
+<p>Hello,</p>
+
+<p>From {{ starts_at }}, Ghana time, the money of <strong>{{ business_name }}</strong> goes to:</p>
+
+<p><strong>{{ new_account }}</strong><br>{{ holder_name }}</p>
+
+<p>Until then it still goes to {{ old_account }}.</p>
+
+<p>If this wasn't you, <a href="{{ payouts_url }}">cancel the change now under Payouts</a>, change your password and contact our support team.</p>
+
+{% endblock %}
