@@ -7,8 +7,6 @@ import { flushSync } from "react-dom";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiError, getSignedIn } from "@/lib/api";
-import { chime } from "@/lib/chime";
-import { paidFrom } from "@/lib/checkout";
 import { cedis } from "@/lib/money";
 import {
   homePath,
@@ -27,7 +25,6 @@ import { FailedRefunds } from "./failed-refunds";
 import { HomePayouts } from "./home-payouts";
 import { PaymentRow } from "./payment-row";
 import { SalesCalendar } from "./sales-calendar";
-import { SoundSwitch } from "./sound-switch";
 
 const CHECK_EVERY_MS = 4000;
 
@@ -62,7 +59,6 @@ export function LiveHome({
   const [month, setMonth] = useState<string>();
   const [home, setHome] = useState(first);
   const [justPaid, setJustPaid] = useState<string[]>([]);
-  const [news, setNews] = useState("");
   const [error, setError] = useState("");
   // What is on screen now, and which request is the latest
   const shown = useRef(first);
@@ -76,7 +72,7 @@ export function LiveHome({
         homePath(merchant.merchant_id, view, month),
       );
       if (request !== requests.current) return;
-      announce(shown.current, next);
+      highlight(shown.current, next);
       shown.current = next;
       setHome(next);
       setError("");
@@ -90,12 +86,8 @@ export function LiveHome({
     }
   }
 
-  function announce(before: Home, next: Home) {
-    const newest = next.newest_paid;
-    if (newest && newest.id !== before.newest_paid?.id) {
-      setNews(`${cedis(newest.amount)} received from ${paidFrom(newest)}`);
-      chime();
-    }
+  /** The bell says and plays it, on every page */
+  function highlight(before: Home, next: Home) {
     if (viewOf(before) !== viewOf(next)) return;
     const known = new Set(
       before.payments.filter((p) => p.status === "paid").map((p) => p.id),
@@ -147,20 +139,12 @@ export function LiveHome({
 
   return (
     <section className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight wrap-anywhere">
-            {merchant.business_name}
-          </h1>
-          <p className="text-muted-foreground capitalize">{merchant.role}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <SoundSwitch />
-        </div>
+      <div>
+        <h1 className="text-3xl font-extrabold tracking-tight wrap-anywhere">
+          {merchant.business_name}
+        </h1>
+        <p className="text-muted-foreground capitalize">{merchant.role}</p>
       </div>
-      <p role="status" className="sr-only">
-        {news}
-      </p>
 
       {firstPayout && home.newest_paid && (
         <HomePayouts

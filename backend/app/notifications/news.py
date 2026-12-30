@@ -31,7 +31,9 @@ MOST_COUNTED = 100
 SETTLES = timedelta(seconds=1)
 
 
-async def get_news(user_id: uuid.UUID, session: AsyncSession) -> NewsList:
+async def get_news(
+    user_id: uuid.UUID, session: AsyncSession, after: datetime | None = None
+) -> NewsList:
     """The latest, with problems this person hasn't seen yet before the rest"""
     latest = await _latest(user_id, session)
     if not latest:
@@ -53,12 +55,17 @@ async def get_news(user_id: uuid.UUID, session: AsyncSession) -> NewsList:
         ).one()
         # Also those that are older than the latest
         first = await _latest(user_id, session, unseen, _is_one_of(PROBLEMS))
+    arrived: list[Row] = []
+    if after and latest[0].created_at > after:
+        # Asked apart, because older problems can take all the places above
+        arrived = await _latest(user_id, session, col(NewsItem.created_at) > after)
     ids = {row.id for row in first}
     rows = first + [row for row in latest if row.id not in ids]
     return NewsList(
         new=new,
         up_to=latest[0].created_at,
         news=[_line(row, seen) for row in rows[:LATEST]],
+        arrived=[_line(row, seen) for row in arrived],
     )
 
 
@@ -146,6 +153,8 @@ def _line(row: Row, seen: datetime) -> NewsLine:
     news = NEWS[event]
     return NewsLine(
         id=row.id,
+        kind=news.kind,
+        problem=event in PROBLEMS,
         title=news.title.format(amount=cedis(row.amount)),
         text=news.body,
         path=page_of(event, row.merchant_id, row.payment_id),

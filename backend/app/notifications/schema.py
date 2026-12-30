@@ -45,6 +45,8 @@ class Switch(BaseModel):
 
 class NewsLine(BaseModel):
     id: uuid.UUID
+    kind: Kind
+    problem: bool
     title: str
     text: str
     path: str  # the page it opens
@@ -59,6 +61,8 @@ class NewsList(BaseModel):
     # Send this back once these were seen
     up_to: AwareDatetime | None
     news: list[NewsLine]
+    # What came after the moment that was asked about, newest first. Stops at 10
+    arrived: list[NewsLine] = []
 
 
 class NewsPage(BaseModel):

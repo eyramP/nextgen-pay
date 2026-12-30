@@ -14,6 +14,7 @@ import { getMe, hearsNews, signedInGet, type Me } from "@/lib/session";
 
 import { NoBusiness } from "../../no-business";
 import { KindSwitches } from "./kind-switches";
+import { SoundSwitch } from "./sound-switch";
 import { ThisDevice } from "./this-device";
 
 export const metadata: Metadata = { title: "Notification settings" };
@@ -50,20 +51,28 @@ async function Settings() {
   if (!shops.length) {
     return <p>There are no notifications for your role in this business.</p>;
   }
-  if (!firebase) {
-    return (
-      <p>
-        Notifications can&apos;t pop up on phones and computers yet. The list
-        shows everything.
-      </p>
-    );
-  }
   return (
     <>
-      <ThisDevice user={id} keys={firebase} />
-      {shops.map((shop) => (
-        <Shop key={shop.merchant_id} shop={shop} named={shops.length > 1} />
-      ))}
+      <section className="flex flex-col items-start gap-3">
+        <h2 className="text-xl font-bold">Payment sound</h2>
+        <p className="text-muted-foreground">
+          Plays on this device for each payment, while the dashboard is open.
+        </p>
+        <SoundSwitch />
+      </section>
+      {firebase ? (
+        <>
+          <ThisDevice user={id} keys={firebase} />
+          {shops.map((shop) => (
+            <Shop key={shop.merchant_id} shop={shop} named={shops.length > 1} />
+          ))}
+        </>
+      ) : (
+        <p>
+          Notifications can&apos;t pop up on phones and computers yet. The list
+          shows everything.
+        </p>
+      )}
     </>
   );
 }

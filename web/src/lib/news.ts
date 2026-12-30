@@ -1,8 +1,12 @@
 import { getSignedIn, postSignedIn } from "./api";
+import type { Kind } from "./notifications";
 
 /** One line of the list behind the bell */
 export type NewsLine = {
   id: string;
+  kind: Kind;
+  /** Something they may have to act on */
+  problem: boolean;
   title: string;
   text: string;
   path: string;
@@ -19,6 +23,8 @@ export type News = {
   /** Send this back once these were seen. Null when there are none */
   up_to: string | null;
   news: NewsLine[];
+  /** What came after the moment that was asked about. Stops at 10 */
+  arrived: NewsLine[];
 };
 
 export type NewsPage = { news: NewsLine[]; more: boolean };
@@ -39,12 +45,30 @@ export function allNewsPath(after?: NewsLine) {
   return `${path}?${query}`;
 }
 
-export const getNews = () => getSignedIn<News>(NEWS_PATH);
+export const getNews = (after?: string) =>
+  getSignedIn<News>(
+    after ? `${NEWS_PATH}?${new URLSearchParams({ after })}` : NEWS_PATH,
+  );
 
 export const seeNews = (up_to: string) =>
   postSignedIn<News>(`${NEWS_PATH}/seen`, { up_to });
 
 export const countText = (count: number) => (count > 99 ? "99+" : `${count}`);
+
+/** As a message on the page: the one that arrived, or how many */
+export function inShort(arrived: NewsLine[]) {
+  const [first] = arrived;
+  if (arrived.length === 1) return first;
+  const problem = arrived.find((line) => line.problem);
+  return {
+    title: `${arrived.length > 9 ? "10+" : arrived.length} new notifications`,
+    // It would be missed in a number
+    text: problem?.title ?? "",
+    path: NEWS_PAGE,
+    simulated: arrived.some((line) => line.simulated),
+    shop: null,
+  };
+}
 
 /** The latest, followed by the older ones that were loaded before. What was shown as new
  * stays so */

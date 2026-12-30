@@ -99,7 +99,7 @@ async def recorded(db, count, shop, **more) -> None:
 
 
 async def test_a_payment_is_in_the_list(ama, shop, db):
-    assert await news(ama) == {"new": 0, "up_to": None, "news": []}
+    assert await news(ama) == {"new": 0, "up_to": None, "news": [], "arrived": []}
     id = await sale(ama, shop, db)
     found = await news(ama)
     assert found["new"] == 1
@@ -392,6 +392,73 @@ async def test_one_from_before_payments_could_be_opened(ama, shop, db):
     assert (await told(ama))[0][1] == "/dashboard/payments"
 
 
+# What arrives while a page is open
+
+
+async def arrived(who, after) -> list[dict]:
+    r = await who.get(API, params={"after": after})
+    assert r.status_code == 200, r.text
+    return r.json()["arrived"]
+
+
+async def test_only_what_came_after_the_last_check(ama, shop, db):
+    await recorded(db, 3, shop)
+    before = await news(ama)
+    assert before["arrived"] == []
+    assert await arrived(ama, before["up_to"]) == []
+    await sale(ama, shop, db)
+    [line] = await arrived(ama, before["up_to"])
+    assert line["title"] == "GHS 50.00 received"
+    assert (line["kind"], line["problem"]) == ("payment_received", False)
+    assert await arrived(ama, (await news(ama))["up_to"]) == []
+
+
+async def test_the_first_one_ever(ama, shop, db):
+    assert (await news(ama))["up_to"] is None
+    await sale(ama, shop, db)
+    assert len(await arrived(ama, "1970-01-01T00:00:00Z")) == 1
+
+
+async def test_a_payment_arrives_behind_ten_problems(ama, shop, db):
+    problem = service.Event.REFUND_FAILED.value
+    await recorded(db, 10, shop, event=problem)
+    before = await news(ama)
+    await sale(ama, shop, db)
+    found = (await ama.get(API, params={"after": before["up_to"]})).json()
+    assert all("failed" in line["title"] for line in found["news"])
+    assert [line["title"] for line in found["arrived"]] == ["GHS 50.00 received"]
+
+
+async def test_seeing_them_elsewhere_changes_nothing(ama, shop, db):
+    await recorded(db, 1, shop)
+    before = await news(ama)
+    await sale(ama, shop, db)
+    await see(ama, (await news(ama))["up_to"])
+    assert len(await arrived(ama, before["up_to"])) == 1
+
+
+@pytest.mark.parametrize("event", service.Event)
+async def test_which_ones_are_problems(ama, shop, db, event):
+    if event in service.CUSTOMER_EVENTS:
+        return
+    await recorded(db, 1, shop, event=event.value)
+    [line] = (await news(ama))["news"]
+    assert line["problem"] == (event in service.PROBLEMS)
+    assert line["kind"] == service.NEWS[event].kind.value
+
+
+async def test_a_role_hears_only_its_own(ama, shop, db):
+    for event in (service.Event.PAYMENT_RECEIVED, service.Event.PAYOUT_FAILED):
+        await recorded(db, 1, shop, event=event.value)
+    await set_role(db, MerchantRole.CASHIER)
+    [line] = await arrived(ama, "1970-01-01T00:00:00Z")
+    assert line["kind"] == "payment_received"
+
+
+async def test_after_nonsense(ama):
+    assert (await ama.get(API, params={"after": "yesterday"})).status_code == 422
+
+
 # The full list
 
 
@@ -546,7 +613,7 @@ async def test_waits_a_moment_so_none_is_skipped(ama, shop, db, monkeypatch):
     make the earlier one seen"""
     monkeypatch.setattr(the_list, "SETTLES", timedelta(seconds=30))
     await sale(ama, shop, db)
-    assert await news(ama) == {"new": 0, "up_to": None, "news": []}
+    assert await news(ama) == {"new": 0, "up_to": None, "news": [], "arrived": []}
     # Nor can it be marked as seen
     await see(ama, utc_now().isoformat())
     monkeypatch.setattr(the_list, "SETTLES", timedelta(0))
@@ -587,7 +654,7 @@ async def test_nothing_after_they_left(ama, shop, db, outbox):
     member = MerchantMember.role == MerchantRole.CASHIER
     await db.delete((await db.exec(select(MerchantMember).where(member))).one())
     await db.commit()
-    assert await news(kofi) == {"new": 0, "up_to": None, "news": []}
+    assert await news(kofi) == {"new": 0, "up_to": None, "news": [], "arrived": []}
 
 
 async def test_nothing_of_another_shop(ama, shop, db, outbox):

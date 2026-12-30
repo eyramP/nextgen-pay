@@ -64,9 +64,12 @@ async def forget_device(
 
 
 @router.get("/notifications")
-async def get_news(user: CurrentUser, session: DbSession) -> NewsList:
-    """Of all shops this person works in, as far as their role allows"""
-    return await news.get_news(user.id, session)
+async def get_news(
+    user: CurrentUser, session: DbSession, after: AwareDatetime | None = None
+) -> NewsList:
+    """Of all shops this person works in, as far as their role allows. A page that is
+    open sends the last up_to as "after", to hear what arrived since then."""
+    return await news.get_news(user.id, session, after)
 
 
 @router.get("/notifications/all")
