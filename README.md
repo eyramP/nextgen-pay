@@ -42,7 +42,7 @@ The shop sees the money arrive live, and gets it in its own account the next wor
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     B[Browser] --> W[Web app<br/>Next.js]
     W -->|"/api/v1"| A[API<br/>FastAPI]
     A --> P[(PostgreSQL<br/>data and ledger)]
