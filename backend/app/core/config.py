@@ -71,7 +71,7 @@ class Settings(BaseSettings):
     CLOUDINARY_API_KEY: str = ""
     CLOUDINARY_API_SECRET: str = ""
 
-    # Push notifications. Without all of these they are not offered. See the README
+    # Push notifications. Without all of these they are not offered. See docs/notifications.md
     FIREBASE_PROJECT_ID: str = ""
     FIREBASE_API_KEY: str = ""
     FIREBASE_APP_ID: str = ""

@@ -1,177 +1,169 @@
 # NextGen Pay
 
-Payments for shops and sellers in Ghana: mobile money, cards, QR codes and USSD. Working name.
+**Payments for shops and sellers in Ghana.** Customers scan a code and pay with mobile money or a card.
+The shop sees the money arrive live, and gets it in its own account the next working morning.
 
-Everything here is for test mode. No real money moves until the company has its licence.
+[![CI](https://github.com/eyramP/nextgen-pay/actions/workflows/ci.yml/badge.svg?branch=nextgen-pay)](https://github.com/eyramP/nextgen-pay/actions/workflows/ci.yml)
 
-## Start it
+> [!IMPORTANT]
+> NextGen Pay is in development and runs in test mode only. Mobile money, cards, payouts and refunds are
+> simulated, and **no real money moves**. It goes live only once the company has its licence.
 
-1. Copy `.envs/.env.example` to `.envs/.env.local` and fill it in.
-2. `make build`
-3. Open http://localhost:3000. Emails arrive at http://localhost:8025.
+![The shop's Home page, with sales for the last 30 days and the latest payments](docs/images/home.png)
 
-`make test` runs the backend tests on a throwaway database. The last version of the old bank is the
-git tag `bank-final`; it uses a separate database.
+| Paying a shop | The receipt |
+|:---:|:---:|
+| <img src="docs/images/checkout.png" width="280" alt="Checkout with an amount and a choice of MTN MoMo, Telecel Cash, AT Money or card"> | <img src="docs/images/receipt.png" width="280" alt="Receipt for a paid payment, with the shop, amount, date and reference"> |
 
-## Where things are
+## What it does
+
+**For customers**
+
+- Pay by scanning a shop's QR code or opening its link, without an app or an account
+- Choose MTN MoMo, Telecel Cash, AT Money, Visa or Mastercard
+- Keep a receipt, and hear on their device when the payment is paid, fails or is refunded
+
+**For shops**
+
+- See payments arrive live, with totals by period and a sales calendar
+- Share one permanent code, or ask for an exact amount with a code that works once
+- Get paid automatically at 7:00 am, Ghana time, on working days
+- Refund all or part of a payment
+- Get notifications about payments, payouts and refunds
+
+**For keeping money safe**
+
+- Every pesewa is recorded in a double-entry ledger that must always add up to zero
+- A request that is sent twice never moves money twice
+- A lost reply from a provider is never treated as a failure, but checked until there is an answer
+- What the providers hold is compared with the ledger every day
+- Part of a new shop's sales is held for a while, and large payouts wait for a check
+
+## How it works
+
+```mermaid
+flowchart LR
+    B[Browser] --> W[Web app<br/>Next.js]
+    W -->|"/api/v1"| A[API<br/>FastAPI]
+    A --> P[(PostgreSQL<br/>data and ledger)]
+    A --> R[(Redis<br/>rate limits)]
+    A --> Q[[RabbitMQ]]
+    S[Celery beat<br/>schedule] --> Q
+    Q --> C[Celery worker]
+    C --> P
+    C --> X[Payment providers<br/>simulated]
+    A --> X
+    C --> M[Email and<br/>push messages]
+```
+
+The API is one application split into modules. Each module owns its tables, and the others only use
+its `service.py`.
 
 | Folder | What |
 |---|---|
 | `backend/app/auth` | People, sign-in and sessions |
 | `backend/app/merchants` | Businesses, their teams and what each role may do |
-| `backend/app/ledger` | The record of every pesewa. `make ledger` shows whether it balances |
+| `backend/app/ledger` | The record of every pesewa |
+| `backend/app/payments` | Payments, requests and refunds, and the simulated networks and card company |
+| `backend/app/payouts` | Sending shops their money, and the simulated companies that do it |
 | `backend/app/moneycheck` | The daily check that providers hold as much as the ledger says |
-| `backend/app/payments` | Payments, and the simulator that stands in for the mobile money networks and the card company |
-| `backend/app/payouts` | Sending shops their money, and the simulator that stands in for the companies that do it |
+| `backend/app/notifications` | Messages on people's devices |
 | `backend/app/staff` | Access for our own staff |
 | `backend/app/core` | Settings, database, email, limits and background tasks |
-| `web` | The Next.js app |
+| `web` | The web app: dashboard, checkout and receipts |
 
-## Trying payments
+**Built with** Python 3.13, FastAPI, SQLModel, PostgreSQL 16, Redis, RabbitMQ and Celery, and with
+TypeScript, Next.js 16, React 19 and Tailwind CSS 4. It all runs in Docker.
 
-Every payment is simulated. Sign in, open **Get paid** and pay from the
-shop's link as a customer would. **Ask for an exact amount** there makes a code that
-works once, for 24 hours. The end of the phone number decides what happens:
+## Get started
 
-| Number ends in | What happens |
+You need [Docker](https://docs.docker.com/get-docker/) with Compose, and `make`.
+
+1. Get the code:
+
+   ```bash
+   git clone -b nextgen-pay https://github.com/eyramP/nextgen-pay.git
+   cd nextgen-pay
+   cp .envs/.env.example .envs/.env.local
+   ```
+
+2. Fill in these settings in `.envs/.env.local`. The rest can stay empty on your own computer.
+
+   | Setting | Value |
+   |---|---|
+   | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Anything you like |
+   | `DATABASE_URL` | `postgresql+asyncpg://USER:PASSWORD@postgres:5432/DB`, with the same three values |
+   | `JWT_SECRET_KEY`, `SIGNING_KEY` | Two different random values of at least 32 characters |
+   | `MAIL_FROM`, `SUPPORT_EMAIL` | Any address, such as `hello@example.com` |
+   | `CELERY_FLOWER_USER`, `CELERY_FLOWER_PASSWORD` | Anything you like |
+
+3. Start everything:
+
+   ```bash
+   make build
+   ```
+
+4. Open http://localhost:3000 and sign up. The email to finish signing up, and each sign-in code, arrive
+   at http://localhost:8025.
+
+5. Open **Get paid**, follow the shop's link and pay with a number that ends in `0000`. The payment
+   appears on **Home** by itself.
+
+| Address | What |
 |---|---|
-| `0000` | Pays after a few seconds |
-| `0001` | The customer declines |
-| `0002` | Not enough money |
-| `0003` | No answer, fails after two minutes |
-| `0004` | Pays after a minute |
-| `0005` | The network's reply is lost, but the customer pays |
-| `0006` | The request never reaches the network, fails after about a minute |
-| anything else | Waits for Approve or Decline on the simulated phone, for two minutes |
+| http://localhost:3000 | The web app |
+| http://localhost:8025 | Emails the app sent |
+| http://localhost:8000/api/v1/docs | The API's documentation |
+| http://localhost:5555 | Background tasks |
 
-**Card** opens the simulated card company's page. It has test cards to choose from and
-nowhere to type a number:
+## Commands
 
-| Card | What happens |
+| Command | What it does |
 |---|---|
-| Visa ending `4242`, Mastercard ending `4444` | Pays |
-| Visa ending `0002` | Declined |
-| Mastercard ending `9995` | Too little money |
-| None within two minutes | Fails |
+| `make build` | Builds and starts everything |
+| `make down` | Stops it, and keeps the data |
+| `make logs` | Follows the logs |
+| `make test` | Runs the backend tests on a throwaway database |
+| `make lint` | Checks the code style and types |
+| `make ledger` | Shows the money held, owed and earned, and whether it balances |
+| `make payday` | Sends the next payouts at once |
+| `make phone` | Opens the app to a phone on the same Wi-Fi |
 
-## Trying payouts
-
-Shops are paid at 7:00 am, Ghana time, on working days, for everything up to midnight. Add an account
-under **Payouts**, take a payment of more than GHS 10, then run `make payday` to send the next payouts
-at once. Payouts are simulated too. The end of the account number decides what happens:
-
-| Number ends in | What happens |
-|---|---|
-| `0001` | The account can't receive it. The money goes back to the balance, and payouts stop until the owner uses the account again |
-| `0002` | Something goes wrong at the company, and the money goes back too |
-| `0004` | Arrives after a minute |
-| `0005` | The company's reply is lost, but the money arrives |
-| `0006` | Never reaches the company, goes back after about a minute |
-| `0007` | No clear answer, so it stays on its way |
-| `0009` | No such account, so it can't be added |
-| anything else | Arrives after a few seconds |
-
-An owner or admin refunds a paid payment from its details. The pesewas of a refund decide what happens:
-
-| Refund ends in | What happens |
-|---|---|
-| `.91` | The wallet or card can't receive it, and the money goes back to the shop |
-| `.92` | Something goes wrong at the company, and the money goes back too |
-| `.94` | Arrives after a minute |
-| `.95` | The company's reply is lost, but the money arrives |
-| `.96` | Never reaches the company, goes back after about a minute |
-| `.97` | No clear answer, so it stays on its way |
-| anything else | Arrives after a few seconds |
-
-In a new shop's first 30 days, 10% of each payment is held for 7 days, so the first payouts are smaller
-than the sales. **Payouts** shows how much is held and until when.
-
-Payouts of more than GHS 20,000 wait for a check, which our staff can't do yet. To try it with less, set
-`CHECK_PAYOUTS_ABOVE` to a lower amount in pesewas in `.envs/.env.local`.
-
-`make holidays` lists the days without payouts. The dates for 2027 are what to expect, not the
-government's own list. Correct them when it announces them:
+`make test` and `make lint` run outside Docker and need Python 3.13 and Node.js 24:
 
 ```bash
-make holidays args="add 2027-03-11 Shaqq Day"
-make holidays args="remove 2027-03-10"
+python3.13 -m venv venv
+venv/bin/pip install -r backend/requirements-dev.txt
+npm --prefix web ci
 ```
 
-A changed payout account starts after 24 hours. `make payday` acts as if the next payout morning had
-come, so it uses the new account early when its 24 hours are over by then.
+GitHub runs the same checks on every push to `nextgen-pay`, and also builds the web app and looks for
+packages with known security problems.
 
-An error is logged from 1 December while the next year has none.
+## Guides
 
-## Notifications
+- [Trying payments and payouts](docs/testing-payments.md): numbers and test cards for every outcome
+- [Setting up notifications](docs/notifications.md): connecting your own Firebase project
+- [Running NextGen Pay](docs/running.md): on a phone, the daily money check, and putting it online
+- [Rules for working on the code](AGENTS.md)
 
-People can get a message on their phone or computer when a payment, payout or refund needs their
-attention, and customers can follow their own payment from its receipt. It goes through Google's
-Firebase, which is free for this. Without the settings below the buttons stay hidden and everything
-else works the same.
+## Security
 
-Do this once, at https://console.firebase.google.com:
+- Passwords are hashed with Argon2, and signing in also needs a code sent by email
+- Sessions are kept in cookies that scripts on the page can't read
+- Card numbers never reach our servers, and phone numbers are shown only in part
+- Each role in a team can do only what it needs, and other shops' data looks as if it doesn't exist
+- Sign-in, payments and payout accounts have limits on how often someone can try
 
-1. Create a project. It doesn't need Google Analytics.
-2. In the project's settings, on the **General** tab, add a **Web** app. You don't need Firebase
-   Hosting. It shows a `firebaseConfig` block. Don't paste the block itself: Docker can't read it.
-   Copy these values to `.envs/.env.local`, each on its own line like `FIREBASE_PROJECT_ID=my-project`,
-   without a comma:
+## Planned
 
-   | Firebase | `.envs/.env.local` |
-   |---|---|
-   | `projectId` | `FIREBASE_PROJECT_ID` |
-   | `apiKey` | `FIREBASE_API_KEY` |
-   | `appId` | `FIREBASE_APP_ID` |
-   | `messagingSenderId` | `FIREBASE_SENDER_ID` |
+- Fraud checks, and a console for our own staff
+- USSD and more ways to pay
+- An API and keys for developers
+- Inviting a team
+- Connecting real providers, once the company has its licence
 
-3. On the **Cloud Messaging** tab, under **Web Push certificates**, choose **Generate key pair**. Copy
-   the long value to `FIREBASE_VAPID_KEY`.
-4. On the **Service accounts** tab, choose **Generate new private key**. It downloads a file. Copy its
-   `client_email` to `FIREBASE_CLIENT_EMAIL`. Copy its `private_key` to `FIREBASE_PRIVATE_KEY`, with the
-   double quotes, on one line, and with every `\n` in it. Then delete the file.
-5. Run `make build`, sign in at http://localhost:3000 and open **Notifications** on Home.
+## Licence
 
-The private key lets anyone send messages as you. Keep it only in `.envs/.env.local`: not in git, an
-email or a chat. If it gets out, delete it in the Google Cloud console, under the service account's
-keys, and make a new one. The other values are public.
-
-Browsers only allow notifications on a secure address, so they work on this computer and online, but
-not through `make phone`. On an iPhone the site has to be added to the Home Screen first. The page
-explains how.
-
-## The daily money check
-
-Each day from 6:00 am, Ghana time, we ask the providers how much money they hold and compare it with
-our ledger. Payments, refunds and payouts still under way are left out. A difference is logged as an
-error every day until it is solved, and `make ledger` shows it at any time. Nothing is corrected by
-itself and payouts go on, so a person has to find out what happened.
-
-## Trying it on a phone
-
-1. Connect the phone and this computer to the same Wi-Fi.
-2. `make phone`. It shows the address to open on the phone.
-3. On this computer, open **Get paid** and scan the code with the phone.
-
-Only the web app is opened, and it passes on what the app asks the API under `/api/v1`. The API's own
-port, the database, inbox and other tools stay closed. Anyone on the Wi-Fi can open the app, so use
-one you trust. `make down` closes it again, and so does
-`make build`.
-
-Emails still arrive at http://localhost:8025 on this computer, and their links only work here. To
-sign in on the phone, type the code from the email there.
-
-If the phone can't open it:
-
-- Allow incoming connections for Docker in the computer's firewall settings.
-- Guest Wi-Fi often keeps devices apart. Use another network or the phone's hotspot.
-- The address changes with the Wi-Fi. Run `make phone` again, or give it the right one:
-  `make phone ip=192.168.1.20`
-
-## Putting it online
-
-Set `SITE_URL` for the web app to the public address, such as `https://pay.example.com`. The QR codes
-use it, whatever address the owner opened.
-
-A web server must sit in front. It has to send `/api/v1` straight to the API and set
-`X-Forwarded-For` itself, and `FORWARDED_ALLOW_IPS` must hold its address. Next.js trusts any address
-a visitor claims, so without this the sign-in and payment limits can be dodged.
+No open-source licence has been given, so all rights are reserved. You can read the code here, but
+please ask before you use it.

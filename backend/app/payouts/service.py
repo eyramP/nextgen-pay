@@ -27,7 +27,7 @@ logger = get_logger()
 
 PROVIDER_TIMEOUT_SECONDS = 10
 # How long a different account waits, so a thief can't redirect money at once.
-# The Payouts page and the README say it too
+# The Payouts page and docs/testing-payments.md say it too
 CHANGE_WAIT = timedelta(hours=24)
 
 
