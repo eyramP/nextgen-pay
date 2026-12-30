@@ -95,14 +95,25 @@ made up, what the shop is usually paid, and since when its account is in use.
 - **Refusing** takes a reason. The money goes back to the shop's balance and its payouts are paused. The
   owner reads the reason, unless it is about fraud.
 
+## Changing a shop's fee and limits
+
+Under **Fee and limits** on a shop's page:
+
+- **The fee**: finance and admins ask for another one, from 0% to 5%, and a colleague approves it. It
+  counts for payments that start afterwards. Earlier payments keep their fee.
+- **The limits** for one payment and for a day: compliance and admins change them. Lower ones work at
+  once. When either one goes up, a colleague has to approve it.
+- The owner gets an email with the old and new values, without the reason.
+
 ## What needs a colleague
 
-Letting a shop continue takes two people. One asks, with a reason. Another one who may do it too finds
-it under **To do**, and approves it with a new code from their app or refuses it with a reason.
+Letting a shop continue, another fee and higher limits take two people. One asks, with a reason. Another
+one who may do it too finds it under **To do**, and approves it with a new code from their app or refuses
+it with a reason.
 
 - Nobody can answer their own request, but they can take it back.
-- A request ends after 7 days, when the person who asked loses the role, or when the pause has changed
-  since.
+- A request ends after 7 days, when the person who asked loses the role, or when what it would
+  change has changed since.
 - Asking, approving, refusing and taking back are in the log, with the reason. Emails, phone and account
   numbers in a reason are partly hidden there.
 

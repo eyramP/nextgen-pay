@@ -455,6 +455,8 @@ async def test_staff_cannot_act_as_the_shop(kojo, efua, ama, shop, db):
         ("post", "shops/search"),
         ("post", "shops/{merchant_id}/notes"),
         ("post", "shops/{merchant_id}/pause"),
+        ("post", "shops/{merchant_id}/fee"),
+        ("post", "shops/{merchant_id}/limits"),
         ("post", "payouts/{payout_id}/approve"),
         ("post", "payouts/{payout_id}/refuse"),
         ("post", "shops/{merchant_id}/continue"),

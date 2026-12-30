@@ -49,6 +49,7 @@ class Event(str, Enum):
     SHOP_PAUSED = "shop_paused"
     PAYOUT_APPROVED = "payout_approved"
     PAYOUT_REFUSED = "payout_refused"
+    LIMITS_LOWERED = "limits_lowered"
     CHANGE_ASKED = "change_asked"
     CHANGE_APPROVED = "change_approved"
     CHANGE_REFUSED = "change_refused"
@@ -103,6 +104,8 @@ class ShopNote(SQLModel, table=True):
 
 class ChangeKind(str, Enum):
     CONTINUE = "continue"  # a shop that is paused
+    FEE = "fee"
+    LIMITS = "limits"  # when one of them goes up
 
 
 class ChangeStatus(str, Enum):

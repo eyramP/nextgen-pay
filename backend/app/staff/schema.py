@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 
 from backend.app.auth.models import AccountStatus, StaffRole
 from backend.app.core.phone import HiddenPhone
@@ -107,6 +107,10 @@ Lines = StringConstraints(
 )
 
 
+# The borders of each are in merchants/terms.py
+Pesewas = Annotated[int, Field(strict=True, ge=0, le=10**15)]
+
+
 class Reason(BaseModel):
     reason: Annotated[str, Lines, Field(min_length=3, max_length=500)]
 
@@ -118,6 +122,23 @@ class WhyStopped(Reason):
 
 class NewPause(WhyStopped):
     level: Literal["payouts", "all"]
+
+
+class NewFee(Reason):
+    # 195 is 1.95%
+    fee_bps: StrictInt
+
+
+class ShopLimits(BaseModel):
+    """Pesewas"""
+
+    payment_limit: Pesewas
+    daily_limit: Pesewas
+
+
+class NewLimits(Reason, ShopLimits):
+    # What they saw. A rise could be a cut by now, which nobody would check
+    seen: ShopLimits
 
 
 class StaffPause(BaseModel):
@@ -202,17 +223,19 @@ class ToDo(BaseModel):
 
 class ShopState(BaseModel):
     pause: StaffPause | None
-    # To let it continue
+    fee_bps: int
+    # Pesewas
+    payment_limit: int
+    daily_limit: int
+    # What waits for a colleague: to let it continue, another fee, and higher limits
     request: ChangeView | None
+    fee_request: ChangeView | None
+    limits_request: ChangeView | None
 
 
 class ShopPage(ShopName, ShopState):
     kind: MerchantKind
     created_at: datetime
-    fee_bps: int
-    # Pesewas
-    payment_limit: int
-    daily_limit: int
     balance: int
     team: list[TeamMember]
     # Where payouts go, and the account that takes over later

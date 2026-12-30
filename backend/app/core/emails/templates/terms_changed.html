@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block title %} {{ title }} {% endblock %}
+
+{% block header %} {{ title }} {% endblock %}
+
+{% block content %}
+<p>Hello,</p>
+
+<p>We changed this for {{ business_name }}:</p>
+
+{% for line in lines %}<p>{{ line }}</p>
+{% endfor %}
+<p>Do you have a question, or do you disagree? Write to {{ support_email }}.</p>
+
+{% endblock %}

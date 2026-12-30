@@ -16,6 +16,7 @@ from backend.app.payments.providers import ChargeResult, ChargeStatus
 from backend.tests.conftest import AUTH, activated, client, log_in
 from backend.tests.test_checkout import V1, tap
 from backend.tests.test_payments import assert_books_match, balance, later, one
+from backend.tests.test_payments import pay as sale
 
 
 async def ask(who, shop, amount=45_00, note="2 jars of shea butter"):
@@ -254,8 +255,9 @@ async def test_a_request_over_the_shops_limit(ama, shop):
 
 
 async def test_the_shops_daily_limit_stays_private(ama, shop, db, request_):
-    await db.exec(update(Merchant).values(daily_limit=10_00))
+    await db.exec(update(Merchant).values(payment_limit=50_00, daily_limit=50_00))
     await db.commit()
+    assert (await sale(ama, shop, amount=10_00)).status_code == 201
     r = await pay(request_["code"])
     assert r.status_code == 422
     assert "limit" not in r.text.lower() and "GHS" not in r.text

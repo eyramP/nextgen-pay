@@ -18,6 +18,7 @@ from backend.app.ledger.service import merchant_balance
 from backend.app.merchants import pausing
 from backend.app.merchants import service as merchants
 from backend.app.merchants.models import Merchant, MerchantRole, Paused
+from backend.app.merchants.terms import Limits
 from backend.app.payments import refunds
 from backend.app.payments.schema import PaymentPage, PaymentView
 from backend.app.payments.service import list_payments, shops_by_reference
@@ -28,11 +29,13 @@ from backend.app.payouts.service import get_accounts
 from backend.app.staff import changes, log
 from backend.app.staff.activity import record, without_private_parts
 from backend.app.staff.deps import require_staff
-from backend.app.staff.models import Activity, Event, ShopNote
+from backend.app.staff.models import Activity, ChangeKind, Event, ShopNote
 from backend.app.staff.schema import (
     FoundShop,
     FoundShops,
     LogPage,
+    NewFee,
+    NewLimits,
     NewNote,
     NewPause,
     Note,
@@ -57,6 +60,8 @@ CanContinue = Annotated[
 CanPause = Annotated[
     User, Depends(require_staff(StaffRole.COMPLIANCE, StaffRole.ADMIN))
 ]
+CanAskFee = Annotated[User, Depends(require_staff(StaffRole.FINANCE, StaffRole.ADMIN))]
+CanChangeLimits = CanPause
 AnyStaff = Annotated[User, Depends(require_staff(*StaffRole))]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Line = Annotated[int | None, Query(ge=1, lt=2**63)]
@@ -151,7 +156,7 @@ async def open_shop(
     await _save_visit(user, shop, session)
     account, change = await get_accounts(shop.id, session)
     return ShopPage(
-        **shop.model_dump(),
+        **shop.model_dump(exclude=set(ShopState.model_fields)),
         balance=await merchant_balance(shop.id, session),
         team=[
             TeamMember(
@@ -180,9 +185,15 @@ async def _state(shop: Merchant, session: AsyncSession) -> ShopState:
         if shop.paused != Paused.NOTHING
         else None
     )
+    waiting = await changes.waiting_for_shop(shop, session)
     return ShopState(
         pause=pause,
-        request=await changes.waiting_for_shop(shop, session) if pause else None,
+        fee_bps=shop.fee_bps,
+        payment_limit=shop.payment_limit,
+        daily_limit=shop.daily_limit,
+        request=waiting.get(ChangeKind.CONTINUE),
+        fee_request=waiting.get(ChangeKind.FEE),
+        limits_request=waiting.get(ChangeKind.LIMITS),
     )
 
 
@@ -214,6 +225,35 @@ async def ask_to_continue(
     """A colleague has to approve it"""
     await _find(merchant_id, session)
     shop = await changes.ask_to_continue(user, merchant_id, data.reason, session)
+    return await _state(shop, session)
+
+
+@router.post("/{merchant_id}/fee", status_code=status.HTTP_201_CREATED)
+async def ask_for_fee(
+    merchant_id: uuid.UUID, data: NewFee, user: CanAskFee, session: DbSession
+) -> ShopState:
+    """A colleague has to approve it"""
+    await _find(merchant_id, session)
+    shop = await changes.ask_for_fee(
+        user, merchant_id, data.fee_bps, data.reason, session
+    )
+    return await _state(shop, session)
+
+
+@router.post("/{merchant_id}/limits")
+async def change_limits(
+    merchant_id: uuid.UUID, data: NewLimits, user: CanChangeLimits, session: DbSession
+) -> ShopState:
+    """At once, or a colleague has to approve it when one of them goes up"""
+    await _find(merchant_id, session)
+    shop = await changes.change_limits(
+        user,
+        merchant_id,
+        Limits(data.payment_limit, data.daily_limit),
+        Limits(data.seen.payment_limit, data.seen.daily_limit),
+        data.reason,
+        session,
+    )
     return await _state(shop, session)
 
 

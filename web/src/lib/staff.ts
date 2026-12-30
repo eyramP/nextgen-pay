@@ -40,6 +40,7 @@ export const EVENTS: Record<string, string> = {
   shop_opened: "Opened a shop",
   note_added: "Added a note",
   shop_paused: "Paused a shop",
+  limits_lowered: "Lowered a shop's limits",
   payout_approved: "Approved a payout",
   payout_refused: "Refused a payout",
   change_asked: "Asked a colleague to approve",
@@ -97,13 +98,15 @@ export const PAUSED: Record<Pause["level"], string> = {
   all: "Payouts and new payments are paused",
 };
 
+/** 195 is 1.95% */
+export type Fee = { fee_bps: number };
+
+export type Limits = { payment_limit: number; daily_limit: number };
+
 /** What one of us asked for, that a colleague approves */
 export type Change = {
   id: string;
-  kind: "continue";
   shop: ShopName;
-  /** What it replaces */
-  old: Omit<Pause, "by_check">;
   reason: string;
   by: string;
   at: string;
@@ -113,7 +116,11 @@ export type Change = {
   /** Why it was refused */
   answer: string | null;
   closed_at: string | null;
-};
+} & (
+  | { kind: "continue"; old: Omit<Pause, "by_check"> }
+  | { kind: "fee"; old: Fee; new: Fee }
+  | { kind: "limits"; old: Limits; new: Limits }
+);
 
 /** A large payout, before it is sent */
 export type PayoutToCheck = Pick<
@@ -154,24 +161,26 @@ export type ToDo = {
 
 export const TO_DO_PATH = "/staff/to-do";
 
-export type ShopState = {
-  pause: Pause | null;
-  /** To let it continue */
-  request: Change | null;
-};
+export type ShopState = Fee &
+  Limits & {
+    pause: Pause | null;
+    /** What waits for a colleague: to let it continue, and the other two */
+    request: Change | null;
+    fee_request: Change | null;
+    limits_request: Change | null;
+  };
 
 /** The same as in the API */
 export const canPause = (role: Me["staff_role"]) =>
   role === "compliance" || role === "admin";
+export const canChangeLimits = canPause;
+export const canAskFee = (role: Me["staff_role"]) =>
+  role === "finance" || role === "admin";
 
 export type StaffShop = ShopName &
   ShopState & {
     kind: "individual" | "business";
     created_at: string;
-    /** 195 is 1.95% */
-    fee_bps: number;
-    payment_limit: number;
-    daily_limit: number;
     balance: number;
     team: {
       name: string;

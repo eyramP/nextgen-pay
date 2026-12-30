@@ -1,0 +1,14 @@
+{% extends "base.txt" %}
+
+{% block header %} {{ title }} {% endblock %}
+
+{% block content %}
+Hello,
+
+We changed this for {{ business_name }}:
+
+{% for line in lines %}{{ line }}
+
+{% endfor %}Do you have a question, or do you disagree? Write to {{ support_email }}.
+
+{% endblock %}

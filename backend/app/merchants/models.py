@@ -35,7 +35,8 @@ class Merchant(SQLModel, table=True):
     __table_args__ = (
         CheckConstraint("fee_bps between 0 and 10000", name="merchant_fee_bps"),
         CheckConstraint(
-            "payment_limit > 0 and daily_limit > 0", name="merchant_limits"
+            "payment_limit > 0 and daily_limit >= payment_limit",
+            name="merchant_limits",
         ),
     )
 

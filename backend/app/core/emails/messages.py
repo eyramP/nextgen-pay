@@ -152,6 +152,19 @@ def send_shop_continues_email(email: str, business_name: str) -> None:
     )
 
 
+def send_terms_changed_email(
+    email: str, business_name: str, title: str, lines: list[str]
+) -> None:
+    queue_email(
+        "terms_changed",
+        title,
+        email,
+        business_name=business_name,
+        title=title,
+        lines=lines,
+    )
+
+
 def send_authenticator_reset_email(email: str, admin: str | None) -> None:
     queue_email(
         "authenticator_reset",

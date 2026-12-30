@@ -7,18 +7,21 @@ so nothing has to end it in the background.
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import timedelta
 
-from sqlalchemy import ColumnElement, and_, false, not_, true
+from sqlalchemy import ColumnElement, and_, not_, or_
 from sqlmodel import col, select, update
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from backend.app.auth.models import StaffRole, User, utc_now
 from backend.app.auth.service import full_names
 from backend.app.core.errors import api_error
-from backend.app.merchants import pausing
+from backend.app.core.money import percent
+from backend.app.merchants import pausing, terms
 from backend.app.merchants.models import Merchant, Paused
 from backend.app.merchants.service import find_merchants, lock_merchant
+from backend.app.merchants.terms import Limits
 from backend.app.payouts.checking import CHECKERS, forget_approvals
 from backend.app.staff.activity import record, without_private_parts
 from backend.app.staff.models import ChangeKind, ChangeStatus, Event, StaffChange
@@ -29,28 +32,36 @@ LASTS = timedelta(days=7)
 MOST_WAITING = 100
 MOST_OF_MINE = 20
 
-IN_LOG = {ChangeKind.CONTINUE: "Let the shop continue"}
+# Who may ask for it, and so also approve it when a colleague asked
+ROLES = {
+    ChangeKind.CONTINUE: {StaffRole.COMPLIANCE, StaffRole.ADMIN},
+    ChangeKind.FEE: {StaffRole.FINANCE, StaffRole.ADMIN},
+    ChangeKind.LIMITS: {StaffRole.COMPLIANCE, StaffRole.ADMIN},
+}
 
 
 def _roles(kind: ChangeKind, shop: Merchant) -> set[StaffRole]:
-    """Who may ask for it, and so also approve it when a colleague asked"""
-    by_check = {StaffRole.FINANCE} if shop.pause_by_check else set()
-    return {
-        ChangeKind.CONTINUE: {StaffRole.COMPLIANCE, StaffRole.ADMIN} | by_check,
-    }[kind]
+    """Finance may let a shop continue when it was refusing a payout that paused it"""
+    if kind == ChangeKind.CONTINUE and shop.pause_by_check:
+        return ROLES[kind] | {StaffRole.FINANCE}
+    return ROLES[kind]
 
 
 def _may(user: User) -> ColumnElement[bool]:
     """The same for a query: which requests are up to them"""
-    if user.staff_role in (StaffRole.COMPLIANCE, StaffRole.ADMIN):
-        return true()
-    if user.staff_role == StaffRole.FINANCE:
-        shops = select(Merchant.id).where(col(Merchant.pause_by_check))
-        return and_(
-            col(StaffChange.kind) == ChangeKind.CONTINUE.value,
-            col(StaffChange.merchant_id).in_(shops),
-        )
-    return false()
+    kind = col(StaffChange.kind)
+    theirs = kind.in_(
+        [k.value for k, roles in ROLES.items() if user.staff_role in roles]
+    )
+    if user.staff_role != StaffRole.FINANCE:
+        return theirs
+    shops = select(Merchant.id).where(col(Merchant.pause_by_check))
+    return or_(
+        theirs,
+        and_(
+            kind == ChangeKind.CONTINUE.value, col(StaffChange.merchant_id).in_(shops)
+        ),
+    )
 
 
 def _check_role(user: User, kind: ChangeKind, shop: Merchant) -> None:
@@ -60,14 +71,29 @@ def _check_role(user: User, kind: ChangeKind, shop: Merchant) -> None:
 
 def _now(kind: ChangeKind, shop: Merchant) -> dict:
     """What a change of this kind would replace. Compared again before it is made"""
+    if kind == ChangeKind.FEE:
+        return {"fee_bps": shop.fee_bps}
+    if kind == ChangeKind.LIMITS:
+        return asdict(Limits.of(shop))
     return {
-        ChangeKind.CONTINUE: {
-            "level": shop.paused.value,
-            "reason": shop.pause_reason,
-            "about_fraud": shop.pause_about_fraud,
-            "at": shop.paused_at and shop.paused_at.isoformat(),
-        }
-    }[kind]
+        "level": shop.paused.value,
+        "reason": shop.pause_reason,
+        "about_fraud": shop.pause_about_fraud,
+        "at": shop.paused_at and shop.paused_at.isoformat(),
+    }
+
+
+def _limits_in_log(old: Limits, new: Limits) -> str:
+    return ", ".join(f"{name} {a} to {b}" for name, a, b in new.changes_from(old))
+
+
+def _in_log(change: StaffChange) -> str:
+    if change.kind == ChangeKind.FEE.value:
+        old, new = percent(change.old["fee_bps"]), percent(change.new["fee_bps"])
+        return f"Fee {old} to {new}"
+    if change.kind == ChangeKind.LIMITS.value:
+        return _limits_in_log(Limits(**change.old), Limits(**change.new))
+    return "Let the shop continue"
 
 
 def _status(change: StaffChange, asker: User, shop: Merchant) -> ChangeStatus:
@@ -90,13 +116,15 @@ def _close(change: StaffChange, outcome: ChangeStatus, by: User | None = None) -
 
 
 def _record(change: StaffChange, event: Event, by: User, reason: str, session) -> None:
-    what = IN_LOG[ChangeKind(change.kind)]
+    what = _in_log(change)
+    # Hidden only in the reason, because a large amount looks like an account number
+    hidden = without_private_parts(reason)
     record(
         by.id,
         event,
         session,
         merchant_id=change.merchant_id,
-        detail=without_private_parts(f"{what}. {reason}" if reason else what),
+        detail=f"{what}. {hidden}" if hidden else what,
     )
 
 
@@ -110,6 +138,51 @@ async def ask_to_continue(
     await _ask(
         user, ChangeKind.CONTINUE, shop, {"level": Paused.NOTHING}, reason, session
     )
+    return shop
+
+
+async def ask_for_fee(
+    user: User, shop_id: uuid.UUID, fee_bps: int, reason: str, session: AsyncSession
+) -> Merchant:
+    terms.check_fee(fee_bps)
+    shop = await lock_merchant(shop_id, session)
+    if fee_bps == shop.fee_bps:
+        raise api_error(409, "That is the shop's fee already")
+    await _ask(user, ChangeKind.FEE, shop, {"fee_bps": fee_bps}, reason, session)
+    return shop
+
+
+async def change_limits(
+    user: User,
+    shop_id: uuid.UUID,
+    new: Limits,
+    seen: Limits,
+    reason: str,
+    session: AsyncSession,
+) -> Merchant:
+    """At once when neither goes up. Otherwise it asks a colleague"""
+    terms.check_limits(new)
+    shop = await lock_merchant(shop_id, session)
+    old = Limits.of(shop)
+    if old != seen:
+        raise api_error(
+            409,
+            "The shop's limits have changed since you opened this page",
+            "Reload it, and look at them again",
+        )
+    if new == old:
+        raise api_error(409, "Those are the shop's limits already")
+    if new.is_higher_than(old):
+        await _ask(user, ChangeKind.LIMITS, shop, asdict(new), reason, session)
+        return shop
+    record(
+        user.id,
+        Event.LIMITS_LOWERED,
+        session,
+        merchant_id=shop.id,
+        detail=f"{_limits_in_log(old, new)}. {without_private_parts(reason)}",
+    )
+    await terms.save_limits(shop, new, session)
     return shop
 
 
@@ -200,8 +273,13 @@ async def approve(
     await use_code(user, code, session)
     _close(change, ChangeStatus.APPROVED, user)
     _record(change, Event.CHANGE_APPROVED, user, change.reason, session)
-    pausing.let_continue(shop)
-    await pausing.save_and_tell_owner(shop, session)
+    if change.kind == ChangeKind.FEE.value:
+        await terms.save_fee(shop, change.new["fee_bps"], session)
+    elif change.kind == ChangeKind.LIMITS.value:
+        await terms.save_limits(shop, Limits(**change.new), session)
+    else:
+        pausing.let_continue(shop)
+        await pausing.save_and_tell_owner(shop, session)
 
 
 async def refuse(
@@ -231,18 +309,19 @@ async def take_back(user: User, change_id: uuid.UUID, session: AsyncSession) -> 
     await session.commit()
 
 
-async def waiting_for_shop(shop: Merchant, session: AsyncSession) -> ChangeView | None:
-    """The request to let it continue, if one waits"""
+async def waiting_for_shop(
+    shop: Merchant, session: AsyncSession
+) -> dict[ChangeKind, ChangeView]:
+    """What waits for a colleague. Never more than one of a kind"""
     views = await _views(
         [
             StaffChange.merchant_id == shop.id,
-            StaffChange.kind == ChangeKind.CONTINUE.value,
             col(StaffChange.outcome).is_(None),
         ],
-        1,
+        len(ChangeKind),
         session,
     )
-    return next((v for v in views if v.status == ChangeStatus.WAITING), None)
+    return {view.kind: view for view in views if view.status == ChangeStatus.WAITING}
 
 
 async def for_person(

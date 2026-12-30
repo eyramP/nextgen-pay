@@ -44,9 +44,11 @@ AUDIENCE = {
     Kind.REFUND_FAILED: Permission.REFUND,
     Kind.ACCOUNT_CHANGED: Permission.MANAGE_PAYOUTS,
     Kind.SHOP_PAUSED: Permission.MANAGE_PAYOUTS,
+    Kind.TERMS_CHANGED: Permission.MANAGE_PAYOUTS,
 }
-# Someone else can be in their account, or they can't work until they act
-ALWAYS_ON = {Kind.ACCOUNT_CHANGED, Kind.SHOP_PAUSED}
+# Someone else can be in their account, they can't work until they act, or they pay
+# something else from now on
+ALWAYS_ON = {Kind.ACCOUNT_CHANGED, Kind.SHOP_PAUSED, Kind.TERMS_CHANGED}
 
 
 class Event(str, Enum):
@@ -59,6 +61,8 @@ class Event(str, Enum):
     REFUND_FAILED = "refund_failed"
     SHOP_PAUSED = "shop_paused"
     SHOP_CONTINUES = "shop_continues"
+    FEE_CHANGED = "fee_changed"
+    LIMITS_CHANGED = "limits_changed"
     # For the customer
     YOU_PAID = "you_paid"
     NOT_PAID = "not_paid"
@@ -118,6 +122,18 @@ NEWS = {
         Kind.SHOP_PAUSED,
         "Your shop can continue",
         "It is no longer paused.",
+        "/dashboard",
+    ),
+    Event.FEE_CHANGED: News(
+        Kind.TERMS_CHANGED,
+        "Your fee has changed",
+        "Read the details in our email.",
+        "/dashboard",
+    ),
+    Event.LIMITS_CHANGED: News(
+        Kind.TERMS_CHANGED,
+        "Your limits have changed",
+        "Read the details in our email.",
         "/dashboard",
     ),
     Event.YOU_PAID: News(None, "You paid {amount}", "", "/receipt/{to}"),

@@ -18,6 +18,7 @@ class Kind(str, Enum):
     ACCOUNT_CHANGED = "account_changed"
     REFUND_FAILED = "refund_failed"
     SHOP_PAUSED = "shop_paused"  # or continues
+    TERMS_CHANGED = "terms_changed"  # its fee, or its limits
 
 
 class NewsItem(SQLModel, table=True):

@@ -1,19 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { flushSync } from "react-dom";
-
 import { AuthForm, TextLink } from "@/components/auth-form";
 import { Choice } from "@/components/choice";
 import { Dialog } from "@/components/dialog";
 import { Button } from "@/components/ui/button";
-import { postSignedIn } from "@/lib/api";
 import { PAUSED, type Pause, type ShopState } from "@/lib/staff";
 import { dateAndTime } from "@/lib/time";
 
 import { ReasonField, typedReason } from "../../reason";
 import { typedWhy, WhyFields } from "../../why";
 import { Section } from "./lists";
+import { useShop } from "./use-shop";
 
 const LEVELS: Record<Pause["level"], string> = {
   payouts: "Only payouts",
@@ -35,47 +32,15 @@ export function Pausing({
   /** Also finance, when refusing a payout paused it */
   canContinue: boolean;
 }) {
-  const [{ pause, request }, setState] = useState(first);
-  const [open, setOpen] = useState<"pause" | "continue" | null>(null);
-  const [done, setDone] = useState("");
-  const message = useRef<HTMLParagraphElement>(null);
+  const { state, open, show, close, send, line, cancel } = useShop<
+    "pause" | "continue"
+  >(path, first);
+  const { pause, request } = state;
   const mayContinue = canPause || (canContinue && Boolean(pause?.by_check));
-
-  async function send(
-    action: "pause" | "continue",
-    body: object,
-    done: string,
-  ) {
-    const state = await postSignedIn<ShopState>(`${path}/${action}`, body);
-    flushSync(() => {
-      setState(state);
-      setOpen(null);
-      setDone(done);
-    });
-    // The button that opened it may be gone
-    message.current?.focus();
-  }
-
-  const show = (which: typeof open) => () => {
-    setDone("");
-    setOpen(which);
-  };
-  const cancel = (
-    <Button variant="ghost" className="h-11" onClick={() => setOpen(null)}>
-      Cancel
-    </Button>
-  );
 
   return (
     <Section title="Pause">
-      <p
-        ref={message}
-        role="status"
-        tabIndex={-1}
-        className="font-medium outline-none empty:hidden"
-      >
-        {done}
-      </p>
+      {line}
       {pause ? (
         <div className="flex max-w-prose flex-col gap-1">
           <p className="font-medium">{PAUSED[pause.level]}</p>
@@ -123,19 +88,16 @@ export function Pausing({
       )}
 
       {open === "pause" && (
-        <Dialog title={`Pause ${name}?`} onClose={() => setOpen(null)}>
+        <Dialog title={`Pause ${name}?`} onClose={close}>
           <PauseForm
             further={pause !== null}
-            onSend={(body) => send("pause", body, "The shop is paused.")}
+            onSend={(body) => send("pause", body, () => "The shop is paused.")}
           />
           {cancel}
         </Dialog>
       )}
       {open === "continue" && (
-        <Dialog
-          title={`Ask to let ${name} continue?`}
-          onClose={() => setOpen(null)}
-        >
+        <Dialog title={`Ask to let ${name} continue?`} onClose={close}>
           <p>
             It stays paused until a colleague approves this. They have 7 days.
           </p>
@@ -145,7 +107,7 @@ export function Pausing({
               send(
                 "continue",
                 { reason: typedReason(fields) },
-                "Your request is waiting for a colleague.",
+                () => "Your request is waiting for a colleague.",
               )
             }
           >

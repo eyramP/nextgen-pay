@@ -343,7 +343,9 @@ async def test_each_role_sees_the_kinds_it_can_get_on_its_devices(ama, shop, db,
     for event in team:
         await recorded(db, 1, shop, event=event.value)
     await set_role(db, role)
-    titles = {item["title"] for item in (await news(ama))["news"]}
+    # The whole list, because the bell shows only ten
+    everything = (await ama.get("/api/v1/notifications/all")).json()["news"]
+    titles = {item["title"] for item in everything}
     assert titles == {
         service.NEWS[event].title.format(amount="GHS 1.00")
         for event in team

@@ -9,6 +9,8 @@ import type { PaymentPage } from "@/lib/payments";
 import type { PayoutAccount, PayoutPage } from "@/lib/payouts";
 import { getStaff, signedInFind, signedInGet } from "@/lib/session";
 import {
+  canAskFee,
+  canChangeLimits,
   canPause,
   staffShopPath,
   type LogPage,
@@ -21,6 +23,7 @@ import { dateAndTime } from "@/lib/time";
 import { Activity, Payments, Payouts, Refunds } from "./lists";
 import { Pausing } from "./pausing";
 import { ShopNotes } from "./shop-notes";
+import { Terms } from "./terms";
 
 // Of every list. The rest comes when someone asks for it
 const FIRST = 10;
@@ -80,16 +83,13 @@ async function Shop({ params }: Pick<Props, "params">) {
   const { account, change } = shop;
   const details: [string, string][] = [
     ["Balance", cedis(shop.balance)],
-    ["Our fee", `${shop.fee_bps / 100}%`],
-    ["Largest payment", cedis(shop.payment_limit)],
-    ["Most in a day", cedis(shop.daily_limit)],
     ["Payouts go to", account ? describe(account) : "No account yet"],
     ["Kind", `${KINDS[shop.kind]}, as they told us`],
     ["Shop code", shop.code],
     ["Joined", dateAndTime(shop.created_at)],
   ];
   if (change) {
-    details.splice(5, 0, [
+    details.splice(2, 0, [
       "New payout account",
       describe(change) +
         (change.starts_at ? `, from ${dateAndTime(change.starts_at)}` : ""),
@@ -102,16 +102,24 @@ async function Shop({ params }: Pick<Props, "params">) {
         <h1 className="text-3xl font-extrabold tracking-tight wrap-anywhere">
           {shop.business_name}
         </h1>
-        <DetailRows rows={details} className="mx-0 mb-0 lg:grid-cols-4" />
+        <DetailRows rows={details} className="mx-0 mb-0 lg:grid-cols-5" />
       </div>
       {/* The key: every visit is a new line, so what this page keeps starts again */}
       <Pausing
         key={`pause ${activity.lines[0]?.id}`}
         name={shop.business_name}
         path={path}
-        first={{ pause: shop.pause, request: shop.request }}
+        first={shop}
         canPause={canPause(staff_role)}
         canContinue={staff_role === "finance"}
+      />
+      <Terms
+        key={`terms ${activity.lines[0]?.id}`}
+        name={shop.business_name}
+        path={path}
+        first={shop}
+        canAskFee={canAskFee(staff_role)}
+        canChangeLimits={canChangeLimits(staff_role)}
       />
       <section aria-labelledby="team" className="flex flex-col gap-3">
         <h2 id="team" className="text-xl font-bold">
