@@ -15,6 +15,7 @@ export function Row({
   className,
   children,
   whenOpen,
+  startOpen = false,
 }: {
   title: ReactNode;
   about: ReactNode;
@@ -27,11 +28,15 @@ export function Row({
   children: ReactNode;
   /** Details that load by themselves, so only while they are looked at */
   whenOpen?: ReactNode;
+  startOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   return (
     <li className={className}>
-      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <details
+        open={startOpen}
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+      >
         <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-2 py-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0">
             <span className="block font-medium wrap-anywhere">{title}</span>

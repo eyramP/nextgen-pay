@@ -37,6 +37,8 @@ class NewsItem(SQLModel, table=True):
     event: str = Field(max_length=32)
     # The payment, for example
     about: uuid.UUID
+    # The one its page opens, also for a refund
+    payment_id: uuid.UUID | None = None
     amount: int = Field(sa_type=BigInteger)  # pesewas
     simulated: bool
     created_at: datetime = Field(

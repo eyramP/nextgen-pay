@@ -103,7 +103,7 @@ async def test_a_payment_is_heard(ama, shop, db, pushed, queue):
     assert to == phone
     assert message.title == "GHS 50.00 received"
     assert "Simulated" in message.body
-    assert message.path == "/dashboard/payments"
+    assert message.path == f"/dashboard/payments?payment={id}"
     assert id in message.tag
 
 
@@ -445,7 +445,7 @@ async def test_a_refund_that_fails(ama, shop, db, pushed, queue):
     await pushed.settle(queue)
     [(_, message)] = pushed
     assert message.title == "A refund of GHS 10.00 failed"
-    assert message.path == "/dashboard/payments"
+    assert message.path == f"/dashboard/payments?payment={id}"
 
 
 async def test_nothing_private_is_sent_or_logged(ama, shop, outbox, db, pushed, queue):

@@ -15,7 +15,13 @@ from backend.app.core.money import cedis
 from backend.app.merchants.models import Merchant, MerchantMember, MerchantRole
 from backend.app.notifications.models import NewsItem, NewsSeen
 from backend.app.notifications.schema import NewsLine, NewsList
-from backend.app.notifications.service import NEWS, PROBLEMS, Event, kinds_for
+from backend.app.notifications.service import (
+    NEWS,
+    PROBLEMS,
+    Event,
+    kinds_for,
+    page_of,
+)
 
 LATEST = 10
 MOST_COUNTED = 100
@@ -106,12 +112,13 @@ async def _latest(
 
 
 def _line(row: Row, seen: datetime) -> NewsLine:
-    news = NEWS[Event(row.event)]
+    event = Event(row.event)
+    news = NEWS[event]
     return NewsLine(
         id=row.id,
         title=news.title.format(amount=cedis(row.amount)),
         text=news.body,
-        path=news.path,
+        path=page_of(event, row.merchant_id, row.payment_id),
         simulated=row.simulated,
         shop=row.business_name if row.shops > 1 else None,
         created_at=row.created_at,

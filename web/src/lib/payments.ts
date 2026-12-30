@@ -66,6 +66,9 @@ export function paymentsPath({
   return `/merchants/${shop}/payments?${query}`;
 }
 
+export const paymentPath = (shop: string, id: string) =>
+  `/merchants/${shop}/payments/${id}`;
+
 /** The latest payments, followed by the older ones that were loaded before */
 export function withLatest(shown: PaymentPage, latest: PaymentPage): PaymentPage {
   const last = shown.payments.findIndex((p) => p.id === latest.payments.at(-1)?.id);

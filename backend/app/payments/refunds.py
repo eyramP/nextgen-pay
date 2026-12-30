@@ -270,6 +270,7 @@ async def apply_result(refund_id: uuid.UUID, result: RefundResult) -> None:
                 refund.amount,
                 session,
                 simulated=refund.provider == SIMULATOR,
+                payment_id=refund.payment_id,
             )
         await session.commit()
     event, to = (
@@ -283,6 +284,7 @@ async def apply_result(refund_id: uuid.UUID, result: RefundResult) -> None:
         refund_id,
         refund.amount,
         simulated=refund.provider == SIMULATOR,
+        payment_id=refund.payment_id if event == Event.REFUND_FAILED else None,
     )
 
 

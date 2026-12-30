@@ -192,6 +192,7 @@ async def apply_result(
                 payment.amount,
                 session,
                 simulated=payment.provider == SIMULATOR,
+                payment_id=payment.id,
             )
     elif result.status == ChargeStatus.FAILED:
         if payment.status == PaymentStatus.PENDING:
@@ -224,6 +225,7 @@ def _tell(payment: Payment) -> None:
             payment.id,
             payment.amount,
             simulated=payment.provider == SIMULATOR,
+            payment_id=payment.id if event == Event.PAYMENT_RECEIVED else None,
         )
 
 

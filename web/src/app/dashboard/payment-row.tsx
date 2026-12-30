@@ -31,10 +31,12 @@ export function PaymentRow({
   payment,
   shop,
   justPaid = false,
+  startOpen,
 }: {
   payment: Payment;
   shop: Shop;
   justPaid?: boolean;
+  startOpen?: boolean;
 }) {
   const { status } = payment;
   const about = [
@@ -56,6 +58,7 @@ export function PaymentRow({
       counts={status === "paid"}
       status={statusText(payment)}
       failed={status === "failed"}
+      startOpen={startOpen}
       whenOpen={status === "paid" && <Refunds payment={payment} shop={shop} />}
     >
       <Details payment={payment} />

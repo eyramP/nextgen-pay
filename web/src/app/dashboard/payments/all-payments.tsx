@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
@@ -31,9 +31,14 @@ type Filter = { shop: string; period?: Period; status?: Status };
 export function AllPayments({
   shops,
   first,
+  opened,
+  openedId,
 }: {
   shops: Me["merchants"];
   first: PaymentPage;
+  /** What a notification is about. It is not in the list a second time */
+  opened?: ReactNode;
+  openedId?: string;
 }) {
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>({
@@ -104,7 +109,7 @@ export function AllPayments({
         }),
       );
       // The button may be gone now, so go on from the first new payment
-      rows.current?.children[shown.payments.length]
+      rows.current?.children[listed(shown).length]
         ?.querySelector("summary")
         ?.focus({ preventScroll: true });
     } catch (e) {
@@ -115,6 +120,10 @@ export function AllPayments({
     }
   }
 
+  function listed({ payments }: PaymentPage) {
+    return payments.filter(({ id }) => id !== openedId);
+  }
+
   // Someone can leave a shop while this page is open
   const shop =
     shops.find(({ merchant_id }) => merchant_id === filter.shop) ?? shops[0];
@@ -123,6 +132,7 @@ export function AllPayments({
   return (
     <section className="flex flex-col gap-5">
       <h1 className="text-3xl font-extrabold tracking-tight">Payments</h1>
+      {opened}
       {shops.length > 1 && (
         <Choices
           label="Business"
@@ -158,9 +168,9 @@ export function AllPayments({
             : "No payments match these choices."}
         </p>
       )}
-      {list && list.payments.length > 0 && (
+      {list && listed(list).length > 0 && (
         <ul ref={rows} className="divide-y border-y">
-          {list.payments.map((payment) => (
+          {listed(list).map((payment) => (
             <PaymentRow key={payment.id} payment={payment} shop={shop} />
           ))}
         </ul>

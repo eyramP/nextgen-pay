@@ -100,13 +100,13 @@ async def recorded(db, count, shop, **more) -> None:
 
 async def test_a_payment_is_in_the_list(ama, shop, db):
     assert await news(ama) == {"new": 0, "up_to": None, "news": []}
-    await sale(ama, shop, db)
+    id = await sale(ama, shop, db)
     found = await news(ama)
     assert found["new"] == 1
     [item] = found["news"]
     assert item["title"] == "GHS 50.00 received"
     assert item["simulated"] is True
-    assert item["path"] == "/dashboard/payments"
+    assert item["path"] == f"/dashboard/payments?payment={id}"
     assert item["shop"] is None
     assert item["new"] is True
     assert found["up_to"] == item["created_at"]
@@ -268,7 +268,9 @@ async def test_a_refund_that_fails(ama, shop, ready):
     failed = RefundResult(RefundState.FAILED, reason=RefundFailure.ACCOUNT)
     for _ in range(2):
         await refunds.apply_result(uuid.UUID(made), failed)
-    assert await told(ama) == [("A refund of GHS 10.00 failed", "/dashboard/payments")]
+    assert await told(ama) == [
+        ("A refund of GHS 10.00 failed", f"/dashboard/payments?payment={ready}")
+    ]
 
 
 async def test_a_refund_that_works_is_not_news(ama, shop, ready):
@@ -383,6 +385,11 @@ async def test_more_problems_than_fit(ama, shop, db):
     assert found["new"] == 13 and len(found["news"]) == 10
     assert all("failed" in item["title"] for item in found["news"])
     assert (await see(ama, found["up_to"]))["new"] == 0
+
+
+async def test_one_from_before_payments_could_be_opened(ama, shop, db):
+    await recorded(db, 1, shop)
+    assert (await told(ama))[0][1] == "/dashboard/payments"
 
 
 # What was seen

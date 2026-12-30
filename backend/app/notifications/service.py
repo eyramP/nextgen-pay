@@ -121,6 +121,11 @@ CUSTOMER_EVENTS = [event for event, news in NEWS.items() if news.kind is None]
 SIMULATED = "Simulated. No real money moved."
 
 
+def page_of(event: Event, to: uuid.UUID, payment_id: uuid.UUID | None) -> str:
+    page = NEWS[event].path.format(to=to)
+    return f"{page}?payment={payment_id}" if payment_id else page
+
+
 def switched_on() -> bool:
     return all(
         (
@@ -143,6 +148,7 @@ async def record_news(
     session: AsyncSession,
     *,
     simulated: bool,
+    payment_id: uuid.UUID | None = None,
 ) -> None:
     """For the list in the app. The caller commits it with the change itself, and calls
     this last, because the list expects it to be there within a moment."""
@@ -153,6 +159,7 @@ async def record_news(
             merchant_id=merchant_id,
             event=event.value,
             about=about,
+            payment_id=payment_id,
             amount=amount,
             simulated=simulated,
             created_at=utc_now(),
@@ -168,6 +175,7 @@ def notify(
     amount: int = 0,
     *,
     simulated: bool,
+    payment_id: uuid.UUID | None = None,
 ) -> None:
     """Tell the team of a shop, or who follows a payment, in the background.
 
@@ -185,6 +193,7 @@ def notify(
                 "about": str(about),
                 "amount": amount,
                 "simulated": simulated,
+                "payment_id": payment_id and str(payment_id),
             },
             expires=firebase.KEEP_SECONDS,
             # Whoever saved the money must not wait for a broken queue
@@ -195,18 +204,35 @@ def notify(
 
 
 async def deliver(
-    event: str, to: str, about: str, amount: int, simulated: bool
+    event: str,
+    to: str,
+    about: str,
+    amount: int,
+    simulated: bool,
+    payment_id: str | None = None,
 ) -> None:
     """Runs in the background. Never raises: nobody waits for this."""
     try:
-        await _deliver(Event(event), uuid.UUID(to), uuid.UUID(about), amount, simulated)
+        await _deliver(
+            Event(event),
+            uuid.UUID(to),
+            uuid.UUID(about),
+            amount,
+            simulated,
+            uuid.UUID(payment_id) if payment_id else None,
+        )
     except Exception as e:
         # Only the kind of error, because the rest can hold a device or our key
         logger.error(f"No notification of {event} {about}: {type(e).__name__}")
 
 
 async def _deliver(
-    event: Event, to: uuid.UUID, about: uuid.UUID, amount: int, simulated: bool
+    event: Event,
+    to: uuid.UUID,
+    about: uuid.UUID,
+    amount: int,
+    simulated: bool,
+    payment_id: uuid.UUID | None,
 ) -> None:
     news = NEWS[event]
     async with async_session() as session:
@@ -221,7 +247,7 @@ async def _deliver(
         firebase.Message(
             title=news.title.format(amount=cedis(amount)),
             body=" ".join(filter(None, (news.body, SIMULATED if simulated else ""))),
-            path=news.path.format(to=to),
+            path=page_of(event, to, payment_id),
             tag=f"{event.value}:{about}",
         ),
         devices,

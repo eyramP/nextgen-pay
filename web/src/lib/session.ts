@@ -34,8 +34,7 @@ export const canManagePayouts = (shop: Me["merchants"][number]) =>
 export const hearsNews = (shop: Me["merchants"][number]) =>
   canTakePayments(shop) || canSeePayouts(shop);
 
-/** Reads the API as the signed-in person, who it checks on every request. */
-export async function signedInGet<T>(path: string): Promise<T> {
+async function ask(path: string): Promise<Response> {
   const token = (await cookies()).get(ACCESS_COOKIE)?.value;
   if (!token) redirect("/login");
   const response = await fetch(`${API_URL}/api/v1${path}`, {
@@ -44,6 +43,20 @@ export async function signedInGet<T>(path: string): Promise<T> {
     signal: AbortSignal.timeout(10_000),
   });
   if (response.status === 401 || response.status === 403) redirect("/login");
+  return response;
+}
+
+/** Reads the API as the signed-in person, who it checks on every request. */
+export async function signedInGet<T>(path: string): Promise<T> {
+  const response = await ask(path);
+  if (!response.ok) throw new Error(`The API replied ${response.status}`);
+  return response.json();
+}
+
+/** Null for what doesn't exist, or belongs to someone else */
+export async function signedInFind<T>(path: string): Promise<T | null> {
+  const response = await ask(path);
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error(`The API replied ${response.status}`);
   return response.json();
 }
