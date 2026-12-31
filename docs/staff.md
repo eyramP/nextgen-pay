@@ -32,7 +32,7 @@ The role is `support`, `compliance`, `finance` or `admin`. They need an email ad
 a shop's team. On your own computer the email arrives at http://localhost:8025.
 
 Once there are two admins, the command refuses in production. An admin then opens **Our staff**, presses
-**Add a colleague**, gives a reason and enters a new code. The new colleague gets an email to choose a
+**Add staff member**, gives a reason and enters a new code. The new colleague gets an email to choose a
 password at once. Its link works for 48 hours.
 Elsewhere, such as on your own computer, the command keeps working.
 

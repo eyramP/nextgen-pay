@@ -45,7 +45,7 @@ export function People({ people, me }: { people: Person[]; me: string }) {
     <>
       {line}
       <Button className="h-11 self-start px-4" onClick={show({ what: "add" })}>
-        Add a colleague
+        Add staff member
       </Button>
       <ul className="divide-y border-y">
         {people.map((person) => (
@@ -105,7 +105,7 @@ export function People({ people, me }: { people: Person[]; me: string }) {
 }
 
 function titleOf(open: Open): string {
-  if (open.what === "add") return "Add a colleague";
+  if (open.what === "add") return "Add staff member";
   const { name } = open.person;
   if (open.what === "role") return `Another role for ${name}`;
   return open.what === "remove"
@@ -123,7 +123,7 @@ function OpenForm({
   if (open.what === "add") {
     return (
       <AuthForm
-        submit="Add them"
+        submit="Submit"
         onSend={(fields) => {
           const { email, first_name, last_name, role, code } = fields;
           return send(

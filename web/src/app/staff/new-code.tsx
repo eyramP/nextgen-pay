@@ -9,9 +9,9 @@ export function NewCodeField({
 }) {
   return (
     <Field
-      label="Code from your own app"
+      label="Code from your authenticator app"
       name="code"
-      hint="A new one. Backup codes don't work here."
+      hint="Open the app on your phone, such as Google Authenticator, and enter its 6 digits for your staff email. Backup codes don't work here."
       inputMode="numeric"
       autoComplete="one-time-code"
       maxLength={20}
